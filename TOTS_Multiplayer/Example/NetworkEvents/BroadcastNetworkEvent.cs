@@ -1,17 +1,9 @@
 using System;
 using System.Collections.Generic;
-using RealtimeService.Scenes;
-using UnityEngine;
 using UnityEngine.Pool;
 
 namespace RealtimeService.Events {
     public static class BroadcastNetworkEvent {
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        public static void Init()
-        {
-            NetworkEventDispatcher.AllNetworkEvents.Add(typeof(BroadcastNetworkEvent));
-        }
-        
         private static Action<Type, List<object>> m_Broadcast;
         
         public static void Broadcast(Type type, object arg1) {

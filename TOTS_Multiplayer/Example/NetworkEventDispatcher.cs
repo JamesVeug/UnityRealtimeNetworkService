@@ -213,29 +213,28 @@ namespace RealtimeService.Scenes {
         }
 
         /// <summary>
-        /// Finds all types in the current AppDomain that derive from or implement the specified base type <typeparamref name="T"/>.
+        /// Adds every <see cref="INetworkEvent"/> type in the assembly to <see cref="AllNetworkEvents"/>.
+        /// Must run before a NetworkEventDispatcher is created, since its Awake reads the list.
+        /// The event structs' [RuntimeInitializeOnLoadMethod] Init methods cannot be relied on for this:
+        /// Unity only runs that attribute for assemblies that were part of the player build, not for BepInEx plugins.
         /// </summary>
-        /// <typeparam name="T">The base type or interface to search for derived types.</typeparam>
-        /// <returns>A list of <see cref="Type"/> objects representing all types that derive from or implement <typeparamref name="T"/>.</returns>
-        /// <example>
-        /// For example, if you have:
-        /// <code>
-        /// public interface INetworkEvent { }
-        /// public class MyNetworkEvent : INetworkEvent { }
-        /// </code>
-        /// Then <c>FindAllDerivedTypes&lt;INetworkEvent&gt;()</c> will return a list containing <c>typeof(MyNetworkEvent)</c>.
-        /// </example>
-        private static List<Type> FindAllDerivedTypes<T>() {
-            // get all assemblies
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            var baseType = typeof(T);
-            return assemblies.SelectMany(a => a.GetTypes())
-                .Where(
-                    t =>
-                        t != baseType &&
-                        baseType.IsAssignableFrom(t)
-                )
-                .ToList();
+        public static void RegisterNetworkEvents(Assembly assembly) {
+            Type[] types;
+            try {
+                types = assembly.GetTypes();
+            } catch (ReflectionTypeLoadException e) {
+                types = e.Types.Where(t => t != null).ToArray();
+            }
+
+            foreach (Type type in types) {
+                if (!type.IsValueType || !typeof(INetworkEvent).IsAssignableFrom(type)) {
+                    continue; // events are structs; Awake creates a default instance to read the packet code
+                }
+
+                if (!AllNetworkEvents.Contains(type)) {
+                    AllNetworkEvents.Add(type);
+                }
+            }
         }
 
         private bool HasPermissionForCode(
