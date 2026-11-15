@@ -31,6 +31,7 @@ namespace RealtimeService {
         protected IRealtimeLayer m_RealtimeService;
         protected string m_RoomName;
         protected string m_PreviousRoomName;
+        private bool m_IsRecovering; // true while an automatic reconnect / rejoin is running
         
         protected virtual void Awake() {
             m_RealtimeService = GetComponentInChildren<IRealtimeLayer>(false);
@@ -228,14 +229,11 @@ namespace RealtimeService {
                 ConnectionResult.Reason reason = result.DisconnectReason;
                 if (reason != ConnectionResult.Reason.ManualDisconnection && reason != ConnectionResult.Reason.Kicked)
                 {
-                    // Reconnect
-                    if (!string.IsNullOrEmpty(m_RoomName))
+                    // Reconnect. A drop while a recovery is already running is handled by that recovery's own retries;
+                    // starting a second one would overlap two connect attempts.
+                    if (!m_IsRecovering)
                     {
-                        RejoinRoom().Forget();
-                    }
-                    else if (previousState >= State.Connected)
-                    {
-                        ReconnectToServer().Forget();
+                        RecoverConnection(previousState).Forget();
                     }
                 }
             }
@@ -243,6 +241,26 @@ namespace RealtimeService {
             {
                 SetState(State.Connected);
                 BroadCastConnectionChanged(result);
+            }
+        }
+
+        private async UniTaskVoid RecoverConnection(State previousState)
+        {
+            m_IsRecovering = true;
+            try
+            {
+                if (!string.IsNullOrEmpty(m_RoomName))
+                {
+                    await RejoinRoom();
+                }
+                else if (previousState >= State.Connected)
+                {
+                    await ReconnectToServer();
+                }
+            }
+            finally
+            {
+                m_IsRecovering = false;
             }
         }
 
