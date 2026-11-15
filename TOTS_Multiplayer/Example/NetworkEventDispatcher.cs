@@ -123,14 +123,21 @@ namespace RealtimeService.Scenes {
             IPlayer local = m_RealtimeLayer.GetLocalPlayer();
             PacketCodes code = networkEvent.PacketCode;
             
-            // TODO: Check if the local player can send/process this packet
-            // if (!HasPermissionForCode(code, local.IsHost, local.IsHost, out SequencedType sequencedType)) {
-            //     Log("Local player is ignoring packet: " + code);
-            //     return;
-            // }
-            
             if(!m_PacketDatabase.TryGetAuthority(code, out Authority authority, out SequencedType sequencedType)) {
                 LogError("Packet not found in PacketDatabase: " + code);
+                return;
+            }
+
+            // Don't send what every receiver is going to refuse.
+            // (Only the authority is checked here. The receive-side sequencing check does not apply to a sender:
+            // a client sends Host-sequenced packets to the host.)
+            if (authority == Authority.None) {
+                LogError("Authority is None for code: " + code);
+                return;
+            }
+
+            if (authority == Authority.OnlyHost && !local.IsHost) {
+                LogWarning($"Not sending packet {code}: only the host may send it.");
                 return;
             }
 
