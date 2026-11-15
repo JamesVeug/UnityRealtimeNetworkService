@@ -29,9 +29,9 @@ namespace RealtimeService.Scripts {
         UniTask<Result> Disconnect();
         void AddOnReceivePacketListener(IRealtimePacketListener listener);
         void RemoveOnReceivePacketListener(IRealtimePacketListener listener);
-        void SendCustomPacket(PacketCodes code, byte[] data, int actorID, byte sequenceID = 0, byte originallyFromActorID = 0);
-        void SendCustomPacket(PacketCodes code, byte[] data, int[] actorIDs, byte sequenceID = 0, byte originallyFromActorID = 0);
-        void BroadcastPacket(PacketCodes code, byte[] data, bool includeLocalPlayer, byte sequenceID, byte originallyFromActorID = 0);
+        void SendCustomPacket(PacketCodes code, byte[] data, int actorID, int sequenceID = 0, int originallyFromActorID = 0);
+        void SendCustomPacket(PacketCodes code, byte[] data, int[] actorIDs, int sequenceID = 0, int originallyFromActorID = 0);
+        void BroadcastPacket(PacketCodes code, byte[] data, bool includeLocalPlayer, int sequenceID, int originallyFromActorID = 0);
         void AddOnPlayerChangedListener(IPlayerChangedListener listener);
         void RemoveOnPlayerChangedListener(IPlayerChangedListener listener);
         void AddOnConnectionChangedListener(IRealtimeConnectionChangedListener listener);

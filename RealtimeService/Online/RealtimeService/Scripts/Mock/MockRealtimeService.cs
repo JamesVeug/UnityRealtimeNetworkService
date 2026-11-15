@@ -307,19 +307,19 @@ namespace RealtimeService.Scripts.Mock {
             m_RelayServer.OnPlayerWantsToSendPacket(m_LocalPlayerActorID, code, data, players);
         }
         
-        public void SendCustomPacket(PacketCodes code, byte[] data, int player, byte sequenceID = 0, byte originallyFromActorID = 0) {
+        public void SendCustomPacket(PacketCodes code, byte[] data, int player, int sequenceID = 0, int originallyFromActorID = 0) {
             int[] players = {player};
             SendCustomPacket(code, data, players);
         }
 
-        public void SendCustomPacket(PacketCodes code, byte[] data, int[] players, byte sequenceID = 0, byte originallyFromActorID = 0) {
+        public void SendCustomPacket(PacketCodes code, byte[] data, int[] players, int sequenceID = 0, int originallyFromActorID = 0) {
             byte[] packed = new byte[data.Length + sizeof(ushort)];
             BitConverter.GetBytes((ushort)code).CopyTo(packed, 0);
             data.CopyTo(packed, sizeof(ushort));
             m_RelayServer.OnPlayerWantsToSendPacket(m_LocalPlayerActorID, MockRealtimeServicePacketCodes.CUSTOM, packed, players);
         }
 
-        public void BroadcastPacket(PacketCodes code, byte[] data, bool includeLocalPlayer, byte sequenceID, byte originallyFromActorID = 0) {
+        public void BroadcastPacket(PacketCodes code, byte[] data, bool includeLocalPlayer, int sequenceID, int originallyFromActorID = 0) {
             byte[] packed = new byte[data.Length + sizeof(ushort)];
             BitConverter.GetBytes((ushort)code).CopyTo(packed, 0);
             data.CopyTo(packed, sizeof(ushort));

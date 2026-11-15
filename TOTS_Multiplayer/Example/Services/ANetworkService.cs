@@ -38,20 +38,20 @@ namespace RealtimeService
 
         private readonly struct QueuedPacket
         {
-            public readonly byte SequenceID;
+            public readonly int SequenceID;
             public readonly PacketCodes Code;
             public readonly byte[] Data;
-            public readonly byte OriginalSenderID;
+            public readonly int OriginalSenderID;
             public readonly int[] ActorIDs;
 
 
-            public QueuedPacket(byte sequenceID, PacketCodes code, byte[] data, int originalSenderID = 0,
+            public QueuedPacket(int sequenceID, PacketCodes code, byte[] data, int originalSenderID = 0,
                 int[] actorIDs = null)
             {
                 SequenceID = sequenceID;
                 Code = code;
                 Data = data;
-                OriginalSenderID = (byte)originalSenderID;
+                OriginalSenderID = originalSenderID;
                 ActorIDs = actorIDs;
             }
         }
@@ -61,10 +61,10 @@ namespace RealtimeService
             public readonly INetworkEvent NetworkEvent;
             public readonly SequencedType SequencedType;
             public readonly int SenderActorID;
-            public readonly short SequenceID;
+            public readonly int SequenceID;
 
             public UnprocessedPacket(INetworkEvent networkEvent, int senderActorID, SequencedType sequencedType,
-                short sequenceID)
+                int sequenceID)
             {
                 NetworkEvent = networkEvent;
                 SequencedType = sequencedType;
@@ -81,7 +81,7 @@ namespace RealtimeService
         // TODO: If the SequenceID is not correct and its been a while - request the packet (Light Sync)
         // TODO: If we can't Light Sync then request the packet from the owner if the packet (Full Sync)
 
-        [ShowInInspector] protected Dictionary<int, byte> m_NextSequenceID = new(); // 0-255
+        [ShowInInspector] protected Dictionary<int, int> m_NextSequenceID = new(); // actor ID -> next sequence ID
 
         [ShowInInspector, ReadOnly] private List<QueuedPacket> m_QueuedPacketsForService = new(100);
 
@@ -141,7 +141,7 @@ namespace RealtimeService
             for (int i = 0; i < m_UnprocessedPacketsFromService.Count; i++)
             {
                 UnprocessedPacketCollection queuedPackets = m_UnprocessedPacketsFromService[i];
-                byte sequenceID = GetSequenceID(queuedPackets.ActorID);
+                int sequenceID = GetSequenceID(queuedPackets.ActorID);
                 while (queuedPackets.Count > 0 && queuedPackets[0].SequenceID == sequenceID)
                 {
                     Log("Processing unprocessed packet: " + queuedPackets[0].NetworkEvent.PacketCode +
@@ -175,10 +175,10 @@ namespace RealtimeService
         /// </summary>
         public void WriteSequenceTable(BinaryWriter writer)
         {
-            writer.Write((byte)m_NextSequenceID.Count);
-            foreach (KeyValuePair<int, byte> pair in m_NextSequenceID)
+            writer.Write(m_NextSequenceID.Count);
+            foreach (KeyValuePair<int, int> pair in m_NextSequenceID)
             {
-                writer.Write((byte)pair.Key);
+                writer.Write(pair.Key);
                 writer.Write(pair.Value);
             }
         }
@@ -198,11 +198,11 @@ namespace RealtimeService
                 using (var reader = new BinaryReader(memoryStream, Encoding.UTF8, true))
                 {
                     m_NextSequenceID.Clear();
-                    int count = reader.ReadByte();
+                    int count = reader.ReadInt32();
                     for (int i = 0; i < count; i++)
                     {
-                        int actorID = reader.ReadByte();
-                        m_NextSequenceID[actorID] = reader.ReadByte();
+                        int actorID = reader.ReadInt32();
+                        m_NextSequenceID[actorID] = reader.ReadInt32();
                     }
 
                     if (!SyncUsingPacketDataFromHost(reader))
@@ -217,7 +217,7 @@ namespace RealtimeService
             foreach (UnprocessedPacketCollection collection in m_UnprocessedPacketsFromService)
             {
                 int collectionActorID = collection.ActorID;
-                if (m_NextSequenceID.TryGetValue(collectionActorID, out byte sequenceID))
+                if (m_NextSequenceID.TryGetValue(collectionActorID, out int sequenceID))
                 {
                     // Remove any packets that are less than or equal to the sequence ID we just synced
                     for (int i = collection.Count - 1; i >= 0; i--)
@@ -248,7 +248,7 @@ namespace RealtimeService
         }
 
         public void OnReceivePacket(INetworkEvent networkEvent, IPlayer sender, IPlayer receiver,
-            SequencedType sequencedType, byte sequenceID = 0)
+            SequencedType sequencedType, int sequenceID = 0)
         {
             PacketCodes code = networkEvent.PacketCode;
             if (!m_IsSynced)
@@ -284,7 +284,7 @@ namespace RealtimeService
                     }
 
                     // We are the host so send it to everyone else and attach them as the original sender
-                    byte localSequenceID = QueuePacket(code, networkEvent.Serialize(), sender);
+                    int localSequenceID = QueuePacket(code, networkEvent.Serialize(), sender);
 
                     // Process instantly
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
@@ -294,7 +294,7 @@ namespace RealtimeService
                     // We received a packet from someone, and we are the host
 
                     // Send to everyone else
-                    byte localSequenceID = QueuePacket(code, networkEvent.Serialize(), sender);
+                    int localSequenceID = QueuePacket(code, networkEvent.Serialize(), sender);
 
                     // Process instantly
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
@@ -314,14 +314,14 @@ namespace RealtimeService
                 if (sender.IsLocal)
                 {
                     // We sent this packet so broadcast it to everyone else with our sequence ID
-                    byte localSequenceID = QueuePacket(code, networkEvent.Serialize());
+                    int localSequenceID = QueuePacket(code, networkEvent.Serialize());
 
                     // Process the packet
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
                     return;
                 }
 
-                byte senderSequenceID = GetSequenceID(sender.ActorID);
+                int senderSequenceID = GetSequenceID(sender.ActorID);
                 if (sequenceID == senderSequenceID)
                 {
                     SetSequenceID(sender.ActorID, ++senderSequenceID);
@@ -347,9 +347,9 @@ namespace RealtimeService
             }
         }
 
-        private byte GetSequenceID(int actorID)
+        private int GetSequenceID(int actorID)
         {
-            if (m_NextSequenceID.TryGetValue(actorID, out byte sequenceID))
+            if (m_NextSequenceID.TryGetValue(actorID, out int sequenceID))
             {
                 return sequenceID;
             }
@@ -359,15 +359,15 @@ namespace RealtimeService
             return 1;
         }
 
-        private void SetSequenceID(int actorID, byte sequenceID)
+        private void SetSequenceID(int actorID, int sequenceID)
         {
             m_NextSequenceID[actorID] = sequenceID;
         }
 
-        private void QueueUnprocessPacket(INetworkEvent networkEvent, byte sequenceID, IPlayer sender,
+        private void QueueUnprocessPacket(INetworkEvent networkEvent, int sequenceID, IPlayer sender,
             SequencedType sequencedType)
         {
-            byte currentID = GetSequenceID(sender.ActorID);
+            int currentID = GetSequenceID(sender.ActorID);
             LogWarning(
                 $"Queueuing packet: {networkEvent.PacketCode} with sequence ID: {sequenceID} from sender: {sender.ActorID}. Current sequence ID: {currentID}");
 
@@ -398,11 +398,11 @@ namespace RealtimeService
             }
         }
 
-        private byte QueuePacket(PacketCodes code, byte[] data, IPlayer originalSender = null, int[] actorIDs = null)
+        private int QueuePacket(PacketCodes code, byte[] data, IPlayer originalSender = null, int[] actorIDs = null)
         {
             int localPlayerID = m_RealtimeLayer.LocalPlayerActorID;
-            byte nextSequenceID = GetSequenceID(localPlayerID);
-            byte nextNextSequenceID = nextSequenceID;
+            int nextSequenceID = GetSequenceID(localPlayerID);
+            int nextNextSequenceID = nextSequenceID;
             SetSequenceID(localPlayerID, ++nextNextSequenceID);
 
             int originalSenderID = originalSender != null ? originalSender.ActorID : 0;
@@ -428,7 +428,7 @@ namespace RealtimeService
             return newCollection;
         }
 
-        private void ProcessNetworkEvent(INetworkEvent networkEvent, IPlayer sender, byte sequenceID)
+        private void ProcessNetworkEvent(INetworkEvent networkEvent, IPlayer sender, int sequenceID)
         {
             Log(
                 $"Processing packet: {networkEvent.PacketCode} with sequence ID: {sequenceID} from sender: {sender.ActorID}");
