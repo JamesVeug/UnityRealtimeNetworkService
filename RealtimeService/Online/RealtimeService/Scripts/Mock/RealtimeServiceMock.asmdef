@@ -1,0 +1,18 @@
+{
+    "name": "RealtimeServiceMock",
+    "rootNamespace": "",
+    "references": [
+        "GUID:676bf6a93b8aaec4fa9d49b3a9306d39",
+        "GUID:f51ebe6a0ceec4240a699833d6309b23",
+        "GUID:febaf25a60dafbd44941357b21678606"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

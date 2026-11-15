@@ -1,0 +1,13 @@
+{
+  "name": "com.jamesveug.realtimeservice",
+  "displayName": "Realtime Service",
+  "version": "1.0.0",
+  "unity": "2022.3",
+  "description": "",
+  "keywords": [
+    "realtime",
+    "service"
+  ],
+  "category": "Tools",
+  "dependencies": {}
+}

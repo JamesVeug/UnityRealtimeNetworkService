@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>7.3</LangVersion>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER</DefineConstants>
+        <DefineConstants>$(DefineConstants);UNITY_2017_4_OR_NEWER</DefineConstants>
+        <ImplicitUsings>disable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="UnityEngine.Modules" Version="2022.3.38" IncludeAssets="compile" >
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/Unity.TextMeshPro.dll" Publicize="false" private="false" />
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/UniTask.dll" Publicize="false" private="false"/>
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/UnityEngine.UI.dll" Publicize="false" private="false" />
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/Unity.InputSystem.dll" Publicize="false" private="false" />
+        <Reference Include="Photon3Unity3D">
+            <HintPath>PhotonLibs\Photon3Unity3D.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>
