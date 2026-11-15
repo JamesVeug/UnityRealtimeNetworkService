@@ -7,10 +7,16 @@ namespace RealtimeService {
     [Serializable]
     public class NetworkObject : INetworkObject {
         public ulong ID => m_ID;
-        public string OwnerID => m_Owner.UserID;
+        // An object that was deserialized or copied has no IPlayer yet, only the owner ID that came with it
+        public string OwnerID => m_Owner != null ? m_Owner.UserID : m_OwnerID;
         public IPlayer Owner {
             get => m_Owner;
-            set => m_Owner = value;
+            set {
+                m_Owner = value;
+                if (value != null) {
+                    m_OwnerID = value.UserID;
+                }
+            }
         }
 
         public IEnumerable<KeyValuePair<string, IByteSerializable>> Data => m_Data;
@@ -84,7 +90,17 @@ namespace RealtimeService {
                 string key = bin.ReadString();
                 string type = bin.ReadString();
                 byte[] bytes = bin.ReadBytes(bin.ReadInt32());
-                IByteSerializable value = (IByteSerializable)Activator.CreateInstance(Type.GetType(type));
+
+                // The type name comes off the network. Only ever construct something that is a value type
+                // of ours (a concrete IByteSerializable); anything else would run an arbitrary constructor.
+                Type valueType = Type.GetType(type, false);
+                if (valueType == null || valueType.IsAbstract || valueType.IsInterface ||
+                    !typeof(IByteSerializable).IsAssignableFrom(valueType)) {
+                    UnityEngine.Debug.LogWarning($"NetworkObject {m_ID}: ignoring value '{key}' of unsupported type '{type}'");
+                    continue;
+                }
+
+                IByteSerializable value = (IByteSerializable)Activator.CreateInstance(valueType);
                 value.Deserialize(bytes);
                 m_Data[key] = value;
             }
