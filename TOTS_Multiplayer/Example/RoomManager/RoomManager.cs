@@ -38,7 +38,8 @@ namespace RealtimeService
                     JoinedRoom = true;
                     break;
                 case RoomChangeType.Left:
-                    Debug.Log($"Left room: {CurrentRoom.Name}");
+                    // The layer reports Left with no room, and we may never have had one (a join that failed)
+                    Debug.Log($"Left room: {(CurrentRoom != null ? CurrentRoom.Name : "<none>")}");
                     PreviousRoom = CurrentRoom;
                     CurrentRoom = null;
                     JoinedRoom = false;
@@ -50,7 +51,14 @@ namespace RealtimeService
 
         public void OnRoomPropertiesChanged(IRoom Room, IRealtimeRoomProperties properties)
         {
-            Debug.Log($"Room properties changed for room: {Room.Name}");
+            if (CurrentRoom == null)
+            {
+                // A property update can arrive before the join or after the leave has been processed
+                Debug.LogWarning("Room properties changed but there is no current room. Ignoring.");
+                return;
+            }
+
+            Debug.Log($"Room properties changed for room: {CurrentRoom.Name}");
             CurrentRoom.UpdateWithProperties(properties);
 
             BroadCastRoomPropertiesChangedEvent(CurrentRoom, properties);
