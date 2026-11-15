@@ -137,20 +137,31 @@ namespace RealtimeService
                 m_QueuedPacketsForService.RemoveRange(0, packetsToSend);
             }
 
-            // If we have sent all packets then clear the list
+            // Replay parked packets whose turn has come
             for (int i = 0; i < m_UnprocessedPacketsFromService.Count; i++)
             {
                 UnprocessedPacketCollection queuedPackets = m_UnprocessedPacketsFromService[i];
-                int sequenceID = GetSequenceID(queuedPackets.ActorID);
-                while (queuedPackets.Count > 0 && queuedPackets[0].SequenceID == sequenceID)
+
+                // Processing a packet moves the expected ID on, so it is read again for every packet
+                while (queuedPackets.Count > 0 && queuedPackets[0].SequenceID == GetSequenceID(queuedPackets.ActorID))
                 {
-                    Log("Processing unprocessed packet: " + queuedPackets[0].NetworkEvent.PacketCode +
-                        " with sequence ID: " + queuedPackets[0].SequenceID);
+                    // Taken out before it is processed: if OnReceivePacket parks it again it goes back in as a
+                    // new entry, and this loop cannot remove the wrong one or see the same packet forever.
                     UnprocessedPacket packet = queuedPackets[0];
-                    IPlayer sender = m_RealtimeLayer.GetPlayerByActorID(packet.SenderActorID);
-                    OnReceivePacket(packet.NetworkEvent, sender, m_RealtimeLayer.GetLocalPlayer(),
-                        packet.SequencedType);
                     queuedPackets.RemoveAt(0);
+
+                    IPlayer sender = m_RealtimeLayer.GetPlayerByActorID(packet.SenderActorID);
+                    if (sender == null)
+                    {
+                        LogWarning("Dropping parked packet: " + packet.NetworkEvent.PacketCode + " with sequence ID: " +
+                                   packet.SequenceID + ". Its sender (actor " + packet.SenderActorID + ") has left.");
+                        continue;
+                    }
+
+                    Log("Processing unprocessed packet: " + packet.NetworkEvent.PacketCode +
+                        " with sequence ID: " + packet.SequenceID);
+                    OnReceivePacket(packet.NetworkEvent, sender, m_RealtimeLayer.GetLocalPlayer(),
+                        packet.SequencedType, packet.SequenceID);
                 }
             }
         }
