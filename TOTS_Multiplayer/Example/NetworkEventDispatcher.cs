@@ -133,7 +133,12 @@ namespace RealtimeService.Scenes {
                 LogError("Packet not found in PacketDatabase: " + code);
                 return;
             }
-            
+
+            if (sequencedType == SequencedType.Owned) {
+                LogError($"Packet {code} is registered with SequencedType.Owned, which is not implemented. Not sending it.");
+                return;
+            }
+
             for (var i = 0; i < m_Services.Count; i++)
             {
                 var service = m_Services[i];
@@ -267,6 +272,10 @@ namespace RealtimeService.Scenes {
                 case SequencedType.Host:
                     // This packet is sequenced so it should only be sent to the host
                     return receiverIsHost || senderIsHost;
+                case SequencedType.Owned:
+                    // Not implemented: it needs network objects (an owner to take the sequence from), which are dormant.
+                    // No packet is registered with it. Refuse rather than throw out of the transport's callback.
+                    return false;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(sequencedType), sequencedType, "Unknown sequenced type.");
             }

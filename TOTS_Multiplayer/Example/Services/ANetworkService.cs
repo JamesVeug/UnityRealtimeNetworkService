@@ -354,7 +354,8 @@ namespace RealtimeService
             }
             else
             {
-                LogError($"Received packet with unknown sequenced type: {sequencedType} for code: {code}");
+                // SequencedType.Owned is not implemented; the dispatcher refuses such packets before they get here
+                LogError($"Received packet with unsupported sequenced type: {sequencedType} for code: {code}");
             }
         }
 

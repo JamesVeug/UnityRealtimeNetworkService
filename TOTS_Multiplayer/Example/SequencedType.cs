@@ -21,7 +21,8 @@
         Sender,
         
         /// <summary>
-        /// Use the sequence ID from the owner of the object
+        /// Use the sequence ID from the owner of the object.
+        /// NOT IMPLEMENTED: needs network objects. The dispatcher refuses to send or receive packets registered with it.
         /// </summary>
         Owned   
     }
