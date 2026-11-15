@@ -555,6 +555,8 @@ namespace RealtimeService
         {
             if (roomChangeType == RoomChangeType.Left)
             {
+                // The next room starts from scratch: as host we are synced on join, as a client only after the handshake
+                m_IsSynced = false;
                 m_NextSequenceID.Clear();
                 m_QueuedPacketsForService.Clear();
                 m_UnprocessedPacketsFromService.Clear();
