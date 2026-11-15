@@ -78,36 +78,25 @@ namespace RealtimeService.Scenes {
                 return;
             }
             
+            // Pre-send callbacks belong to the sender (they run chat commands, for example), so they are not invoked here.
+            // The packet goes straight to every service that listens for it.
+            INetworkEvent networkEvent = null;
             for (var i = 0; i < m_Services.Count; i++)
             {
                 var service = m_Services[i];
-                if (!service.TryGetPreSendRequestCallback(code, out PacketCallback callback))
+                if (!service.TryGetListeners(code, out List<PacketCallback> listeners) || listeners.Count == 0)
                 {
                     continue;
                 }
-                
-                // If the service has a pre-send request callback then we invoke it
-                // This allows the service to modify the packet before it is sent
+
+                if (networkEvent == null)
+                {
+                    // The reader can only be consumed once, so every service shares the one event
+                    networkEvent = CreateNewNetworkEvent(packet, listeners[0].Type, reader);
+                }
+
                 Log($"Received packet {code} for service: " + service.GetType().Name);
-                INetworkEvent networkEvent = CreateNewNetworkEvent(packet, callback.Type, reader);
-                object result = callback.InvokeMethod.Invoke(callback.Instance, new object[] { networkEvent });
-                if (result is bool shouldSend && shouldSend)
-                {
-                    for (var j = 0; j < m_Services.Count; j++)
-                    {
-                        var service2 = m_Services[j];
-                        if (service2.TryGetListeners(code, out _))
-                        {
-                            service2.OnReceivePacket(networkEvent, packet.Sender, packet.Receiver, sequencedType, packet.SequenceID);
-                        }
-                    }
-                }
-                else
-                {
-                    Log("Service " + service.GetType().Name + " has cancelled the packet: " + code);
-                }
-                
-                break;
+                service.OnReceivePacket(networkEvent, packet.Sender, packet.Receiver, sequencedType, packet.SequenceID);
             }
         }
 
