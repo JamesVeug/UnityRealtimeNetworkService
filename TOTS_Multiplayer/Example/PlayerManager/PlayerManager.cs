@@ -20,7 +20,8 @@ namespace RealtimeService
             if (Instance == null)
             {
                 Instance = this;
-                DontDestroyOnLoad(gameObject);
+                // No DontDestroyOnLoad: this object is a child of the plugin's object, which already persists.
+                // Unity only accepts root objects there and logs a warning for anything else.
             }
             else if (Instance != this)
             {

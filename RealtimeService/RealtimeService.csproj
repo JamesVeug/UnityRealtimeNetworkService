@@ -24,7 +24,8 @@
         <Reference Include="$(TOTSPath)/TotS_Data/Managed/UnityEngine.UI.dll" Publicize="false" private="false" />
         <Reference Include="$(TOTSPath)/TotS_Data/Managed/Unity.InputSystem.dll" Publicize="false" private="false" />
         <Reference Include="Photon3Unity3D">
-            <HintPath>PhotonLibs\Photon3Unity3D.dll</HintPath>
+            <HintPath>..\Photon\PhotonLibs\Photon3Unity3D.dll</HintPath>
+            <Private>false</Private>
         </Reference>
     </ItemGroup>
 

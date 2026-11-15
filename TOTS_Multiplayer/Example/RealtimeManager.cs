@@ -31,7 +31,8 @@ namespace RealtimeService.Scripts {
             }
 
             Instance = this;
-            DontDestroyOnLoad(gameObject);
+            // No DontDestroyOnLoad: this object is a child of the plugin's object, which already persists.
+            // Unity only accepts root objects there and logs a warning for anything else.
             
             m_RealtimeConnectionController = GetComponent<RealtimeConnectionController>();
             m_PlayerManager = GetComponent<PlayerManager>();
