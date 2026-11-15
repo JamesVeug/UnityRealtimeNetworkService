@@ -40,7 +40,7 @@ namespace RealtimeService
             if (!obj.IsConnected)
             {
                 Players.Clear(); // Clear players on disconnection. We will resync them on next connection.
-                NetworkEvents<PlayerListChangedNetworkEvent>.Raise(new PlayerListChangedNetworkEvent(Players));
+                BroadcastPlayerListChangedEvent();
             }
         }
 

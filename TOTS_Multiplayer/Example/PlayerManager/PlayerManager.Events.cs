@@ -54,7 +54,7 @@ namespace RealtimeService
                 }
             }
 
-            NetworkEvents<PlayerListChangedNetworkEvent>.Raise(new PlayerListChangedNetworkEvent(Players));
+            BroadcastPlayerListChangedEvent();
         }
 
         public void OnPlayerStatusChanged(IPlayer player, PlayerChangeType playerChangeType)
@@ -104,6 +104,11 @@ namespace RealtimeService
                     BroadcastPlayerStatusChangeEvent(PlayerChangeType.Inactive, inactivePlayer);
                     break;
             }
+        }
+
+        protected virtual void BroadcastPlayerListChangedEvent()
+        {
+            NetworkEvents<PlayerListChangedNetworkEvent>.Raise(new PlayerListChangedNetworkEvent(Players));
         }
 
         protected virtual void BroadcastPlayerStatusChangeEvent(PlayerChangeType playerChangeType, Player p)
