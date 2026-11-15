@@ -40,7 +40,7 @@ namespace RealtimeService.Scripts {
         void RemoveOnNetworkObjectChangeListener(IRealtimeObjectUpdateListener listener);
         void AddOnRoomChangedListener(IRoomChangedListener listener);
         void RemoveOnRoomChangedListener(IRoomChangedListener listener);
-        UniTask<Result> CreateRoom();
+        UniTask<Result> CreateRoom(string roomName = null);
         UniTask<Result> JoinRoom(string roomName, bool createIfNotExists = false);
         UniTask<Result> JoinRandomRoom();
         UniTask<Result> LeaveRoom(bool becomeInactive = false);

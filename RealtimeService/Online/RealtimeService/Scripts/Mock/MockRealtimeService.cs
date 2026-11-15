@@ -127,7 +127,7 @@ namespace RealtimeService.Scripts.Mock {
             // TODO
         }
 
-        public UniTask<Result> CreateRoom()
+        public UniTask<Result> CreateRoom(string roomName = null)
         {
             return UniTask.FromResult(Result.Failure(-1, "MockRealtimeService does not support creating rooms."));
         }

@@ -123,7 +123,8 @@ namespace RealtimeService {
             return m_RealtimeService.Disconnect();
         }
 
-        public async UniTask<Result> CreateRoom(bool allowRetrying = true)
+        /// <param name="roomName">Name for the room; a random one when null or empty</param>
+        public async UniTask<Result> CreateRoom(string roomName = null, bool allowRetrying = true)
         {
             if (m_RealtimeService == null)
             {
@@ -132,7 +133,7 @@ namespace RealtimeService {
             }
             
             SetState(State.CreatingRoom);
-            var joinRandomRoomResult = new Func<UniTask<Result>>(() => m_RealtimeService.CreateRoom());
+            var joinRandomRoomResult = new Func<UniTask<Result>>(() => m_RealtimeService.CreateRoom(roomName));
             Result result = await SendRequest(joinRandomRoomResult, allowRetrying, true, false);
             if (result.Successful)
             {
