@@ -169,6 +169,20 @@ namespace RealtimeService
         public abstract void GetSyncPacketData(BinaryWriter writer);
         public abstract bool SyncUsingPacketDataFromHost(BinaryReader reader);
 
+        /// <summary>
+        /// Writes this service's sequence table for a sync packet, in the layout SyncUsingPacket reads:
+        /// [count][(actor ID, next sequence ID)...]
+        /// </summary>
+        public void WriteSequenceTable(BinaryWriter writer)
+        {
+            writer.Write((byte)m_NextSequenceID.Count);
+            foreach (KeyValuePair<int, byte> pair in m_NextSequenceID)
+            {
+                writer.Write((byte)pair.Key);
+                writer.Write(pair.Value);
+            }
+        }
+
         public bool SyncUsingPacket(ServiceSyncNetworkEvent requestSyncNetwork)
         {
             // This service does not use sync packets
