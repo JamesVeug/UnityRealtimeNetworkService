@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using Cysharp.Threading.Tasks;
 using RealtimeService.Scenes;
 using RealtimeService.Scripts;
 using RealtimeService.Service;
@@ -155,6 +156,16 @@ namespace RealtimeService
         }
 
         protected abstract void StartListeningForPackets();
+
+        /// <summary>
+        /// Awaited on the host right before GetSyncPacketData.
+        /// Override when the sync data takes more than one frame to produce.
+        /// </summary>
+        public virtual UniTask PrepareSyncPacketData()
+        {
+            return UniTask.CompletedTask;
+        }
+
         public abstract void GetSyncPacketData(BinaryWriter writer);
         public abstract bool SyncUsingPacketDataFromHost(BinaryReader reader);
 
