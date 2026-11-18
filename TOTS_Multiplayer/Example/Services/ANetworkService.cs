@@ -395,7 +395,7 @@ namespace RealtimeService
                 }
 
                 // The handshake's own packets are handled at once. Everything else waits for the world.
-                if (code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices)
+                if (code != PacketCodes.SnapshotChunk && code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices)
                 {
                     m_ParkedUntilSynced.Add(new ParkedPacket(++s_NextArrival, networkEvent, sender, sequencedType, sequenceID));
                     Log($"Parked {code} #{sequenceID} from actor {sender.ActorID} until the sync is done ({m_ParkedUntilSynced.Count} parked).");

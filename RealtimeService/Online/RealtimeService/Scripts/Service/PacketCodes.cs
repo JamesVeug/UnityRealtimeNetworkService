@@ -2,8 +2,12 @@ namespace RealtimeService.Scenes {
     public enum PacketCodes : byte {
         Unknown = 0,
         RequestSyncServices = 1,
+        // One service's part of a join snapshot. Since G-03 it no longer travels on its own: the whole snapshot
+        // goes as SnapshotChunk packets. Kept so that a host running an older version is refused by name.
         ServiceSync = 2,
-        
+        // A piece of the join snapshot (every service's part, compressed), from the host to a joiner
+        SnapshotChunk = 3,
+
         NetworkObjectCreate = 10,
         NetworkObjectDestroy = 11,
         NetworkObjectUpdate = 12,
