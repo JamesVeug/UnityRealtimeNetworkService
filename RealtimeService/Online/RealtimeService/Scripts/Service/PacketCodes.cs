@@ -32,6 +32,10 @@ namespace RealtimeService.Scenes {
         // Where a player's hobbit is and which way it faces, from its owner about 10 times a second.
         // Unreliable and unsequenced: a newer one replaces a lost one. A client sends it to the host, which relays it.
         HobbitMove = 60,
+
+        // How a player's hobbit looks (G-08), from its owner when they join and when they change clothes.
+        // Host-sequenced: a client sends it to the host, which keeps it and passes it on.
+        PlayerLook = 61,
         
         
         MAX = 255 // Maximum value for a ushort

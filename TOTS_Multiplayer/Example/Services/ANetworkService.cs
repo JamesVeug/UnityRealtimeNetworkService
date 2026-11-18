@@ -23,6 +23,7 @@ namespace RealtimeService
             SyncPacketService,
             SaveGameManagerService,
             HobbitMovementService,
+            PlayerLookService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
