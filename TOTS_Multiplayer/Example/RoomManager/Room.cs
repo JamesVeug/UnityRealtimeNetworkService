@@ -18,10 +18,11 @@ namespace RealtimeService
         [ShowInInspector, ReadOnly] public string Name { get; set; }
 
         /// <summary>
-        /// Max number of players that "fit" into this room. 0 is for "unlimited"
+        /// Players in the room now, the local one included. Read from the layer's player list, which follows every
+        /// join and leave; Photon raises no room-property change for those, so a value kept from the join went stale (BUG-51).
         /// </summary>
         [ShowInInspector, ReadOnly]
-        public int PlayerCount { get; set; }
+        public int PlayerCount => room?.Players?.Count ?? 0;
 
         /// <summary>
         /// Max number of players that "fit" into this room. 0 is for "unlimited"
@@ -76,8 +77,6 @@ namespace RealtimeService
         {
             if (properties.HasName)
                 Name = properties.Name;
-            if (properties.HasPlayerCount)
-                PlayerCount = properties.PlayerCount;
             if (properties.HasMaxPlayers)
                 MaxPlayers = properties.MaxPlayers;
             if (properties.HasIsVisible)
