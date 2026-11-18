@@ -22,6 +22,7 @@ namespace RealtimeService
             MessagingPacketService,
             SyncPacketService,
             SaveGameManagerService,
+            HobbitMovementService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
@@ -148,6 +149,16 @@ namespace RealtimeService
 
         /// <summary>Packets waiting for the sync to finish.</summary>
         public int ParkedCount => m_ParkedUntilSynced.Count;
+
+        /// <summary>Packets that arrived before the sync was done and were dropped, not parked (<see cref="KeepUntilSynced"/>).</summary>
+        public int DroppedUntilSynced { get; private set; }
+
+        /// <summary>
+        /// Whether a packet with this code that arrives before this client is synced is parked and replayed after the
+        /// world has loaded (the default), or dropped. Only for state that a newer packet replaces, sent often
+        /// (movement): replaying a few seconds of it would only move a hobbit through where it has been.
+        /// </summary>
+        protected virtual bool KeepUntilSynced(PacketCodes code) => true;
 
         protected virtual void Awake()
         {
@@ -397,6 +408,12 @@ namespace RealtimeService
                 // The handshake's own packets are handled at once. Everything else waits for the world.
                 if (code != PacketCodes.SnapshotChunk && code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices)
                 {
+                    if (!KeepUntilSynced(code))
+                    {
+                        DroppedUntilSynced++;
+                        return Handling.Refused;
+                    }
+
                     m_ParkedUntilSynced.Add(new ParkedPacket(++s_NextArrival, networkEvent, sender, sequencedType, sequenceID));
                     Log($"Parked {code} #{sequenceID} from actor {sender.ActorID} until the sync is done ({m_ParkedUntilSynced.Count} parked).");
                     return Handling.Parked;
@@ -594,8 +611,10 @@ namespace RealtimeService
 
         private void ProcessNetworkEvent(INetworkEvent networkEvent, IPlayer sender, int sequenceID)
         {
-            Log(
-                $"Processing packet: {networkEvent.PacketCode} with sequence ID: {sequenceID} from sender: {sender.ActorID}");
+            if (FrequentPackets.ShouldLog(networkEvent.PacketCode))
+            {
+                Log($"Processing packet: {networkEvent.PacketCode} with sequence ID: {sequenceID} from sender: {sender.ActorID}");
+            }
 
             // HostPacketService.OnKickPlayer(T t);
             if (TryGetListeners(networkEvent.PacketCode, out var callbacks))
@@ -726,6 +745,7 @@ namespace RealtimeService
                 m_QueuedPacketsForService.Clear();
                 m_UnprocessedPacketsFromService.Clear();
                 m_ParkedUntilSynced.Clear();
+                DroppedUntilSynced = 0;
             }
             else if (roomChangeType == RoomChangeType.Joined)
             {

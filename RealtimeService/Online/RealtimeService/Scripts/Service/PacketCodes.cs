@@ -28,6 +28,10 @@ namespace RealtimeService.Scenes {
         ChatMessagesSynced = 41,
         
         KickPlayer = 50,
+
+        // Where a player's hobbit is and which way it faces, from its owner about 10 times a second.
+        // Unreliable and unsequenced: a newer one replaces a lost one. A client sends it to the host, which relays it.
+        HobbitMove = 60,
         
         
         MAX = 255 // Maximum value for a ushort

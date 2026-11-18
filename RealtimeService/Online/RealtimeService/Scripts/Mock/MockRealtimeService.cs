@@ -326,6 +326,15 @@ namespace RealtimeService.Scripts.Mock {
             m_RelayServer.OnPlayerWantsToSendBackToAllPlayers(m_LocalPlayerActorID, MockRealtimeServicePacketCodes.CUSTOM, packed, includeLocalPlayer);
         }
 
+        // The mock relay never loses anything, so an unreliable packet travels like any other
+        public void SendUnreliablePacket(PacketCodes code, byte[] data, int[] actorIDs, int originallyFromActorID = 0) {
+            if (actorIDs == null) {
+                BroadcastPacket(code, data, false, 0, originallyFromActorID);
+            } else {
+                SendCustomPacket(code, data, actorIDs, 0, originallyFromActorID);
+            }
+        }
+
         public void AddOnPlayerChangedListener(IPlayerChangedListener listener) {
             m_PlayerChangedListeners.Add(listener);
         }

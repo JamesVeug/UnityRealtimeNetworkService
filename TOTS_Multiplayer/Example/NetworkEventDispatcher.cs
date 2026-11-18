@@ -95,7 +95,11 @@ namespace RealtimeService.Scenes {
                     networkEvent = CreateNewNetworkEvent(packet, listeners[0].Type, reader);
                 }
 
-                Log($"Received packet {code} for service: " + service.GetType().Name);
+                if (FrequentPackets.ShouldLog(code))
+                {
+                    Log($"Received packet {code} for service: " + service.GetType().Name);
+                }
+
                 service.OnReceivePacket(networkEvent, packet.Sender, packet.Receiver, sequencedType, packet.SequenceID);
             }
         }

@@ -32,6 +32,15 @@ namespace RealtimeService.Scripts {
         void SendCustomPacket(PacketCodes code, byte[] data, int actorID, int sequenceID = 0, int originallyFromActorID = 0);
         void SendCustomPacket(PacketCodes code, byte[] data, int[] actorIDs, int sequenceID = 0, int originallyFromActorID = 0);
         void BroadcastPacket(PacketCodes code, byte[] data, bool includeLocalPlayer, int sequenceID, int originallyFromActorID = 0);
+
+        /// <summary>
+        /// Sends a packet that may be lost, for state that a newer packet replaces (movement). It does not wait behind
+        /// reliable traffic, carries no sequence ID and is never sent to the local player. A transport may drop it
+        /// silently, for example when the connection is busy, and logs nothing per packet.
+        /// </summary>
+        /// <param name="actorIDs">The players to send it to; null for everyone else in the room.</param>
+        /// <param name="originallyFromActorID">The host relaying a client's packet: that client's actor ID.</param>
+        void SendUnreliablePacket(PacketCodes code, byte[] data, int[] actorIDs, int originallyFromActorID = 0);
         void AddOnPlayerChangedListener(IPlayerChangedListener listener);
         void RemoveOnPlayerChangedListener(IPlayerChangedListener listener);
         void AddOnConnectionChangedListener(IRealtimeConnectionChangedListener listener);
