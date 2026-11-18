@@ -45,7 +45,18 @@ namespace RealtimeService.Scenes {
         // The host runs the shared clock while at least one player's would.
         ClockVote = 63,
 
-        
+        // A client has loaded an area (a streamed scene) (G-11), from that client to the host only. The host refuses it
+        // when it has the area loaded itself, else grants the first claim it receives.
+        ClaimArea = 64,
+
+        // A client has stopped having an area loaded (G-11), from that client to the host only.
+        ReleaseArea = 65,
+
+        // Who decides each area and who has it loaded (G-11), from the host to everyone at every change. Reliable and
+        // unsequenced: each carries the whole table and a counter, and a newer one replaces it.
+        AreaTable = 66,
+
+
         MAX = 255 // Maximum value for a ushort
     }
 }

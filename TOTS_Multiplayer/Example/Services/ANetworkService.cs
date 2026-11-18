@@ -26,6 +26,7 @@ namespace RealtimeService
             PlayerLookService,
             ItemIdService,
             ClockService,
+            AreaClaimService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
