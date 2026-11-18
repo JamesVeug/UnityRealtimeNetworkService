@@ -15,6 +15,9 @@ namespace RealtimeService.Scripts {
         
         public RealtimeConnectionController Connection => m_RealtimeConnectionController;
 
+        /// <summary>The transport (Photon or Steam) of the local player. Bots have their own, under their own objects.</summary>
+        public IRealtimeLayer Layer => m_RealtimeService;
+
         [SerializeField]
         private RealtimeConfig m_RealtimeConfig;
         
