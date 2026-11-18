@@ -36,7 +36,15 @@ namespace RealtimeService.Scenes {
         // How a player's hobbit looks (G-08), from its owner when they join and when they change clothes.
         // Host-sequenced: a client sends it to the host, which keeps it and passes it on.
         PlayerLook = 61,
-        
+
+        // The shared clock (G-10): the host's date, time, speed, whether it runs, and the weather and season overrides.
+        // From the host to everyone, reliable and unsequenced: each carries the whole state and a newer one replaces it.
+        Clock = 62,
+
+        // Whether a client's own game would run the clock now (G-10), from that client to the host only.
+        // The host runs the shared clock while at least one player's would.
+        ClockVote = 63,
+
         
         MAX = 255 // Maximum value for a ushort
     }

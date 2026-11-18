@@ -25,6 +25,7 @@ namespace RealtimeService
             HobbitMovementService,
             PlayerLookService,
             ItemIdService,
+            ClockService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
