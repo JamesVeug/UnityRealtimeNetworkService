@@ -73,6 +73,36 @@ namespace RealtimeService
             }
         }
 
+        /// <summary>A packet that arrived while this service was waiting for the host's snapshot.</summary>
+        private readonly struct ParkedPacket
+        {
+            public readonly long Arrival;
+            public readonly INetworkEvent NetworkEvent;
+            public readonly IPlayer Sender;
+            public readonly SequencedType SequencedType;
+            public readonly int SequenceID;
+
+            public ParkedPacket(long arrival, INetworkEvent networkEvent, IPlayer sender, SequencedType sequencedType,
+                int sequenceID)
+            {
+                Arrival = arrival;
+                NetworkEvent = networkEvent;
+                Sender = sender;
+                SequencedType = sequencedType;
+                SequenceID = sequenceID;
+            }
+        }
+
+        /// <summary>What <see cref="HandlePacket"/> did with a packet.</summary>
+        private enum Handling
+        {
+            Processed,
+            SentToHost,
+            Parked,
+            AlreadyApplied,
+            Refused,
+        }
+
         [SerializeField] private int m_PacketsToSendPerFrame = 1;
 
         // TODO: Have a local SequenceID
@@ -85,7 +115,15 @@ namespace RealtimeService
 
         [ShowInInspector, ReadOnly] private List<QueuedPacket> m_QueuedPacketsForService = new(100);
 
+        // Sender-sequenced packets that arrived ahead of their turn, once synced. Replayed by Update.
         [ShowInInspector, ReadOnly] private List<UnprocessedPacketCollection> m_UnprocessedPacketsFromService = new();
+
+        // Every packet received before this service is synced, in arrival order. Replayed by FinishSync.
+        [ShowInInspector, ReadOnly] private List<ParkedPacket> m_ParkedUntilSynced = new();
+
+        // One counter for every service in the process, so the packets parked by different services can be
+        // put back in the order they arrived in
+        private static long s_NextArrival;
 
         protected IRealtimeLayer m_RealtimeLayer;
         protected RealtimeConnectionController m_ConnectionController;
@@ -95,6 +133,21 @@ namespace RealtimeService
         private Dictionary<PacketCodes, List<NetworkEventDispatcher.PacketCallback>> m_PreSendPacketListeners = new();
 
         [ShowInInspector, ReadOnly] private bool m_IsSynced = false;
+
+        // A client has applied the host's snapshot for this service (it may still be waiting for the world to load)
+        [ShowInInspector, ReadOnly] private bool m_HasSnapshot = false;
+
+        /// <summary>
+        /// Packets are handled as they arrive. False on a client from joining a room until its world has loaded
+        /// from the host's snapshot: until then incoming packets are parked.
+        /// </summary>
+        public bool IsSynced => m_IsSynced;
+
+        /// <summary>This client has applied the host's snapshot for this service.</summary>
+        public bool HasSnapshot => m_HasSnapshot;
+
+        /// <summary>Packets waiting for the sync to finish.</summary>
+        public int ParkedCount => m_ParkedUntilSynced.Count;
 
         protected virtual void Awake()
         {
@@ -137,7 +190,7 @@ namespace RealtimeService
                 m_QueuedPacketsForService.RemoveRange(0, packetsToSend);
             }
 
-            // Replay parked packets whose turn has come
+            // Replay out-of-order Sender packets whose turn has come
             for (int i = 0; i < m_UnprocessedPacketsFromService.Count; i++)
             {
                 UnprocessedPacketCollection queuedPackets = m_UnprocessedPacketsFromService[i];
@@ -169,34 +222,72 @@ namespace RealtimeService
         protected abstract void StartListeningForPackets();
 
         /// <summary>
-        /// Awaited on the host right before GetSyncPacketData.
-        /// Override when the sync data takes more than one frame to produce.
+        /// Writes this service's state for a joining client. Called on the host for every service in one go, at the
+        /// moment of the snapshot (see <see cref="SyncPacketService"/>): the data must describe the state at that
+        /// instant, together with the sequence table written beside it, so it must be produced synchronously.
         /// </summary>
-        public virtual UniTask PrepareSyncPacketData()
-        {
-            return UniTask.CompletedTask;
-        }
-
         public abstract void GetSyncPacketData(BinaryWriter writer);
+
+        /// <summary>
+        /// Applies the host's snapshot on a client. Packets that arrived before it stay parked until the world has
+        /// loaded; those the snapshot already contains are skipped when they are replayed.
+        /// </summary>
         public abstract bool SyncUsingPacketDataFromHost(BinaryReader reader);
 
         /// <summary>
-        /// Writes this service's sequence table for a sync packet, in the layout SyncUsingPacket reads:
-        /// [count][(actor ID, next sequence ID)...]
+        /// The body of this service's ServiceSync packet, in the layout <see cref="SyncUsingPacket"/> reads:
+        /// [service type: byte][count: int32][(actor ID: int32, next sequence ID: int32)...][service data].
+        /// The table says, per sender, the first sequence ID the snapshot does not contain.
         /// </summary>
-        public void WriteSequenceTable(BinaryWriter writer)
+        public byte[] CreateSyncPacket()
         {
-            writer.Write(m_NextSequenceID.Count);
-            foreach (KeyValuePair<int, int> pair in m_NextSequenceID)
+            using (var memoryStream = new MemoryStream())
             {
-                writer.Write(pair.Key);
-                writer.Write(pair.Value);
+                using (var writer = new BinaryWriter(memoryStream, Encoding.UTF8, true))
+                {
+                    writer.Write((byte)ServiceType);
+                    writer.Write(m_NextSequenceID.Count);
+                    foreach (KeyValuePair<int, int> pair in m_NextSequenceID)
+                    {
+                        writer.Write(pair.Key);
+                        writer.Write(pair.Value);
+                    }
+
+                    GetSyncPacketData(writer);
+                }
+
+                return memoryStream.ToArray();
             }
         }
 
+        /// <summary>The sequence table as text, for logs.</summary>
+        public string DescribeSequenceTable()
+        {
+            if (m_NextSequenceID.Count == 0)
+            {
+                return "no packets yet";
+            }
+
+            StringBuilder text = new StringBuilder();
+            foreach (KeyValuePair<int, int> pair in m_NextSequenceID)
+            {
+                if (text.Length > 0)
+                {
+                    text.Append(", ");
+                }
+
+                text.Append("actor ").Append(pair.Key).Append(" next #").Append(pair.Value);
+            }
+
+            return text.ToString();
+        }
+
+        /// <summary>
+        /// Applies the host's snapshot for this service on a client: its sequence table, then its data. The service
+        /// stays un-synced (still parking) until <see cref="FinishSync"/>.
+        /// </summary>
         public bool SyncUsingPacket(ServiceSyncNetworkEvent requestSyncNetwork)
         {
-            // This service does not use sync packets
             if (requestSyncNetwork.ServiceType != ServiceType)
             {
                 LogError(
@@ -224,42 +315,75 @@ namespace RealtimeService
                 }
             }
 
-            // TODO: Remove any unprocessed packets that we technically received in the sync
-            foreach (UnprocessedPacketCollection collection in m_UnprocessedPacketsFromService)
-            {
-                int collectionActorID = collection.ActorID;
-                if (m_NextSequenceID.TryGetValue(collectionActorID, out int sequenceID))
-                {
-                    // Remove any packets that are less than or equal to the sequence ID we just synced
-                    for (int i = collection.Count - 1; i >= 0; i--)
-                    {
-                        if (collection[i].SequenceID <= sequenceID)
-                        {
-                            Log(
-                                $"Removing unprocessed packet: {collection[i].NetworkEvent.PacketCode} with sequence ID: {collection[i].SequenceID} for actor ID: {collectionActorID}");
-                            collection.RemoveAt(i);
-                        }
-                    }
-                }
-                else
-                {
-                    // We didn't receive this player in the sync so they aren't in the game anymore
-                    collection.Clear();
-                }
-            }
-
-            // We are now synced
+            // Nothing parked is dropped here. The table now says where the snapshot ends for each sender, and
+            // FinishSync replays every parked packet through the synced path, which skips those it covers.
+            m_HasSnapshot = true;
+            Log($"Applied the host's snapshot ({DescribeSequenceTable()}). {m_ParkedUntilSynced.Count} packet(s) parked so far.");
             return true;
         }
 
+        /// <summary>Marks the service synced without a snapshot: the host, which has the state already.</summary>
         public void SetSynced()
         {
-            Log($"Service is now synced with the host.");
+            Log($"Service is now synced.");
             m_IsSynced = true;
+        }
+
+        /// <summary>
+        /// Ends a client's join, once every service has its snapshot and the world has loaded: marks every service
+        /// synced, then replays every packet they parked, in the order they arrived (across services). A replayed
+        /// packet goes through the normal path, so one the snapshot already contains (its sequence ID is below the
+        /// snapshot's next ID for its sender) is skipped, and the rest are applied in order.
+        /// </summary>
+        public static (int replayed, int alreadyApplied) FinishSync(IReadOnlyList<ANetworkService> services)
+        {
+            List<(ANetworkService service, ParkedPacket packet)> parked = new List<(ANetworkService, ParkedPacket)>();
+            foreach (ANetworkService service in services)
+            {
+                service.m_IsSynced = true;
+                foreach (ParkedPacket packet in service.m_ParkedUntilSynced)
+                {
+                    parked.Add((service, packet));
+                }
+
+                // Emptied before the replay: the service is synced now, so nothing it replays is parked again here
+                service.m_ParkedUntilSynced.Clear();
+            }
+
+            parked.Sort((a, b) => a.packet.Arrival.CompareTo(b.packet.Arrival));
+
+            int replayed = 0;
+            int alreadyApplied = 0;
+            foreach ((ANetworkService service, ParkedPacket packet) in parked)
+            {
+                Handling handling = service.HandlePacket(packet.NetworkEvent, packet.Sender, service.m_RealtimeLayer.GetLocalPlayer(),
+                    packet.SequencedType, packet.SequenceID);
+                if (handling == Handling.AlreadyApplied)
+                {
+                    alreadyApplied++;
+                }
+                else
+                {
+                    replayed++;
+                }
+            }
+
+            foreach (ANetworkService service in services)
+            {
+                service.Log("Service is now synced with the host.");
+            }
+
+            return (replayed, alreadyApplied);
         }
 
         public void OnReceivePacket(INetworkEvent networkEvent, IPlayer sender, IPlayer receiver,
             SequencedType sequencedType, int sequenceID = 0)
+        {
+            HandlePacket(networkEvent, sender, receiver, sequencedType, sequenceID);
+        }
+
+        private Handling HandlePacket(INetworkEvent networkEvent, IPlayer sender, IPlayer receiver,
+            SequencedType sequencedType, int sequenceID)
         {
             PacketCodes code = networkEvent.PacketCode;
             if (!m_IsSynced)
@@ -267,17 +391,15 @@ namespace RealtimeService
                 if (sender.IsLocal)
                 {
                     LogError($"Local player is trying to send {code} but we are not synced yet. Discarding.");
-                    return;
+                    return Handling.Refused;
                 }
 
-
-                // We are missing a packet from the sender, so we need to queue it for later processing
-                if (code != PacketCodes.ServiceSync)
+                // The handshake's own packets are handled at once. Everything else waits for the world.
+                if (code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices)
                 {
-                    Log(
-                        $"Received packet: {code} from sender: {sender.ActorID} but we are not synced yet. Queuing for later.");
-                    QueueUnprocessPacket(networkEvent, sequenceID, sender, sequencedType);
-                    return;
+                    m_ParkedUntilSynced.Add(new ParkedPacket(++s_NextArrival, networkEvent, sender, sequencedType, sequenceID));
+                    Log($"Parked {code} #{sequenceID} from actor {sender.ActorID} until the sync is done ({m_ParkedUntilSynced.Count} parked).");
+                    return Handling.Parked;
                 }
             }
 
@@ -291,7 +413,7 @@ namespace RealtimeService
                         // We are not the host so we need to send this packet to the host and wait for them to send it back to us
                         IPlayer hostPlayer = m_RealtimeLayer.GetHostPlayer();
                         m_RealtimeLayer.SendCustomPacket(code, networkEvent.Serialize(), hostPlayer.ActorID);
-                        return;
+                        return Handling.SentToHost;
                     }
 
                     // We are the host so send it to everyone else and attach them as the original sender
@@ -299,8 +421,10 @@ namespace RealtimeService
 
                     // Process instantly
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
+                    return Handling.Processed;
                 }
-                else if (receiver.IsHost)
+
+                if (receiver.IsHost)
                 {
                     // We received a packet from someone, and we are the host
 
@@ -309,16 +433,37 @@ namespace RealtimeService
 
                     // Process instantly
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
+                    return Handling.Processed;
                 }
-                else if (sender.IsHost)
-                {
-                    // We received a packet from the host
 
-                    // Process immediately
+                if (sender.IsHost)
+                {
+                    // We received a packet from the host, stamped with its sequence ID for this service.
+                    // The transports deliver the host's packets reliably and in order, so a lower ID than expected is
+                    // one the snapshot already contains (or a copy), and a higher one means some were never sent here.
+                    int expected = GetSequenceID(sender.ActorID);
+                    if (sequenceID < expected)
+                    {
+                        Log($"Skipping {code} #{sequenceID} from the host: already applied (expected #{expected}).");
+                        return Handling.AlreadyApplied;
+                    }
+
+                    if (sequenceID > expected)
+                    {
+                        LogWarning($"{code} #{sequenceID} from the host, but #{expected} was expected: #{expected}-#{sequenceID - 1} never arrived. Applying it anyway.");
+                    }
+
+                    SetSequenceID(sender.ActorID, sequenceID + 1);
                     ProcessNetworkEvent(networkEvent, sender, sequenceID);
+                    return Handling.Processed;
                 }
+
+                // The dispatcher refuses Host-sequenced packets between two clients
+                LogWarning($"Ignoring {code} from actor {sender.ActorID}: Host-sequenced packets come from the host.");
+                return Handling.Refused;
             }
-            else if (sequencedType == SequencedType.Sender)
+
+            if (sequencedType == SequencedType.Sender)
             {
                 // If we are the sender, we process the packet then send it to everyone else
                 // If we are not the sender, just process it
@@ -329,34 +474,41 @@ namespace RealtimeService
 
                     // Process the packet
                     ProcessNetworkEvent(networkEvent, sender, localSequenceID);
-                    return;
+                    return Handling.Processed;
                 }
 
                 int senderSequenceID = GetSequenceID(sender.ActorID);
                 if (sequenceID == senderSequenceID)
                 {
                     SetSequenceID(sender.ActorID, ++senderSequenceID);
-
-                    // If we are the sender, we process the packet and send it to everyone else
                     ProcessNetworkEvent(networkEvent, sender, sequenceID);
+                    return Handling.Processed;
                 }
-                else
+
+                if (sequenceID < senderSequenceID)
                 {
-                    // We are missing a packet from the sender, so we need to queue it for later processing
-                    LogWarning(
-                        $"Received packet out of order! Expected SequenceID: {senderSequenceID}, but received: {sequenceID} for code: {networkEvent.PacketCode}");
-                    QueueUnprocessPacket(networkEvent, sequenceID, sender, sequencedType);
+                    // In the snapshot already, or a copy
+                    Log($"Skipping {code} #{sequenceID} from actor {sender.ActorID}: already applied (expected #{senderSequenceID}).");
+                    return Handling.AlreadyApplied;
                 }
+
+                // We are missing a packet from the sender, so we need to queue it for later processing
+                LogWarning(
+                    $"Received packet out of order! Expected SequenceID: {senderSequenceID}, but received: {sequenceID} for code: {networkEvent.PacketCode}");
+                QueueUnprocessPacket(networkEvent, sequenceID, sender, sequencedType);
+                return Handling.Parked;
             }
-            else if (sequencedType == SequencedType.None)
+
+            if (sequencedType == SequencedType.None)
             {
+                // No sequence ID, so the snapshot cannot say whether it contains this one: always applied
                 ProcessNetworkEvent(networkEvent, sender, sequenceID);
+                return Handling.Processed;
             }
-            else
-            {
-                // SequencedType.Owned is not implemented; the dispatcher refuses such packets before they get here
-                LogError($"Received packet with unsupported sequenced type: {sequencedType} for code: {code}");
-            }
+
+            // SequencedType.Owned is not implemented; the dispatcher refuses such packets before they get here
+            LogError($"Received packet with unsupported sequenced type: {sequencedType} for code: {code}");
+            return Handling.Refused;
         }
 
         private int GetSequenceID(int actorID)
@@ -569,9 +721,11 @@ namespace RealtimeService
             {
                 // The next room starts from scratch: as host we are synced on join, as a client only after the handshake
                 m_IsSynced = false;
+                m_HasSnapshot = false;
                 m_NextSequenceID.Clear();
                 m_QueuedPacketsForService.Clear();
                 m_UnprocessedPacketsFromService.Clear();
+                m_ParkedUntilSynced.Clear();
             }
             else if (roomChangeType == RoomChangeType.Joined)
             {
