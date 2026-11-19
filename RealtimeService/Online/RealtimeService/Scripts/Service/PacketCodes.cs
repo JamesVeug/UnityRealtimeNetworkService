@@ -64,6 +64,16 @@ namespace RealtimeService.Scenes {
         // The host asks an area's owner for a fresh snapshot of it (G-12): another player is about to load it, the host
         // is about to load it itself, or a player is joining.
         AreaSnapshotRequest = 69,
+        // A player asks the authority of an area to change it (G-13, a world action: pick a forageable, ...). From the
+        // player to the host, which does it when it decides the area or passes it on to the area's owner.
+        WorldActionRequest = 70,
+        // The authority of an area changed it (G-13): from the host to everyone, Host-sequenced (an owner sends its own to
+        // the host, which passes it on). Every game with the area applies the change; the player who asked also gets its
+        // share (the picked item).
+        WorldActionResult = 71,
+        // A world action was refused (G-13): to the player who asked, through the host. An owner that no longer decides
+        // the area sends it to the host, which asks the area's new authority instead.
+        WorldActionRefused = 72,
 
 
         MAX = 255 // Maximum value for a ushort

@@ -28,6 +28,7 @@ namespace RealtimeService
             ClockService,
             AreaClaimService,
             AreaStateService,
+            WorldActionService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
