@@ -84,6 +84,12 @@ namespace RealtimeService.Scenes {
         // The shared night starts (G-19), from the host to everyone: one target date and time to wake up at. Each game plays
         // its own night: the bed's for a player waiting in bed, else passing out.
         NightStart = 75,
+        // The host is about to write a save (G-20), from the host to each client: send your own inventories now. The client
+        // sends its state (PlayerInventory) and then SaveCollected, on the same reliable channel.
+        SaveCollect = 76,
+        // A client's answer to SaveCollect (G-20), to the host only: its inventory, sent just before, is the latest. The host
+        // writes its save once every client has answered (or after a few seconds).
+        SaveCollected = 77,
 
         MAX = 255 // Maximum value for a ushort
     }
