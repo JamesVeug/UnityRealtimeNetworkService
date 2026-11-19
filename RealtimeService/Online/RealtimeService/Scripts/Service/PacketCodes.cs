@@ -55,6 +55,15 @@ namespace RealtimeService.Scenes {
         // Who decides each area and who has it loaded (G-11), from the host to everyone at every change. Reliable and
         // unsequenced: each carries the whole table and a counter, and a newer one replaces it.
         AreaTable = 66,
+        // A client is about to load an area (G-12), to the host only: send me your latest copy of it. The load waits
+        // for the answer (AreaStateChunk pieces) before it reads the area's state.
+        AreaStateRequest = 67,
+        // A piece of one area's state (G-12): the scene's buffer and the item records it refers to, compressed. From the
+        // host to a loading client, or from an area's owner to the host (an answer, a periodic or a final snapshot).
+        AreaStateChunk = 68,
+        // The host asks an area's owner for a fresh snapshot of it (G-12): another player is about to load it, the host
+        // is about to load it itself, or a player is joining.
+        AreaSnapshotRequest = 69,
 
 
         MAX = 255 // Maximum value for a ushort

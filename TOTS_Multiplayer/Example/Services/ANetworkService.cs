@@ -27,6 +27,7 @@ namespace RealtimeService
             ItemIdService,
             ClockService,
             AreaClaimService,
+            AreaStateService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
