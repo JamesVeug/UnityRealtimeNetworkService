@@ -37,6 +37,11 @@ namespace RealtimeService {
         protected string m_PreviousRoomName;
         private bool m_IsRecovering; // true while an automatic reconnect / rejoin is running
 
+        // Whether this game hosted the room it was last in. A client that loses its connection rejoins that room but never
+        // creates it: a room that has gone is its host's world gone, and creating it would make the client host a copy of
+        // that world (and write it into its own saves, G-20). G-21.
+        private bool m_HostedLastRoom;
+
         // The connect that is running, if any. Everyone who needs a connection meanwhile waits for this one
         // instead of starting another: a second connect would replace the layer's client under the first (BUG-46).
         // A completion source, because its task can have several awaiters at once (a preserved UniTask cannot).
@@ -315,7 +320,7 @@ namespace RealtimeService {
             {
                 if (!string.IsNullOrEmpty(m_RoomName))
                 {
-                    await RejoinRoom();
+                    await RejoinRoom(createIfNotExists: m_HostedLastRoom);
                 }
                 else if (previousState >= State.Connected)
                 {
@@ -368,6 +373,7 @@ namespace RealtimeService {
             if (roomChangeType == RoomChangeType.Joined)
             {
                 SetState(State.JoinedRoom);
+                m_HostedLastRoom = m_RealtimeService.LocalPlayerIsHost;
             }
             else if (roomChangeType == RoomChangeType.Left)
             {
