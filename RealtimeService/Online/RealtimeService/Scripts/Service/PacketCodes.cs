@@ -74,6 +74,10 @@ namespace RealtimeService.Scenes {
         // A world action was refused (G-13): to the player who asked, through the host. An owner that no longer decides
         // the area sends it to the host, which asks the area's new authority instead.
         WorldActionRefused = 72,
+        // A client's own inventories and money (G-14: backpack, wardrobe, gardening, seed bag, coins), to the host only, at
+        // every change. The host keeps it, with the item records, in that player's record, as the copy its save writes and
+        // the player's next join starts from. Reliable and unsequenced: each carries the whole state and a counter.
+        PlayerInventory = 73,
 
 
         MAX = 255 // Maximum value for a ushort
