@@ -78,7 +78,12 @@ namespace RealtimeService.Scenes {
         // every change. The host keeps it, with the item records, in that player's record, as the copy its save writes and
         // the player's next join starts from. Reliable and unsequenced: each carries the whole state and a counter.
         PlayerInventory = 73,
-
+        // A player confirmed the bed and waits for the others, or got up again (G-19), from a client to the host only. The
+        // host starts the night for everyone once every player waits.
+        NightReady = 74,
+        // The shared night starts (G-19), from the host to everyone: one target date and time to wake up at. Each game plays
+        // its own night: the bed's for a player waiting in bed, else passing out.
+        NightStart = 75,
 
         MAX = 255 // Maximum value for a ushort
     }
