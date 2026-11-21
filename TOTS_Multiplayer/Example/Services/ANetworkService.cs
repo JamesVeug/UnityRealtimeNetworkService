@@ -31,6 +31,7 @@ namespace RealtimeService
             WorldActionService,
             PlayerInventoryService,
             NpcService,
+            CutsceneService,
         }
 
         public abstract ServiceTypes ServiceType { get; }

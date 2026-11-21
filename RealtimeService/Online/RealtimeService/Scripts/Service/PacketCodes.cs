@@ -95,6 +95,9 @@ namespace RealtimeService.Scenes {
         // Unreliable and unsequenced, about 5 a second while they move; the host passes a client's on to the other clients.
         // Who talks to which villager is a world action (WorldActionKind.NpcTalk).
         NpcState = 78,
+        // A player's game started or ended a cutscene (A-09): which kind and its name, from that player; Host-sequenced (the
+        // host passes a client's on). Every game shows it on that player's name tag; a joiner gets everyone's in its snapshot.
+        CutsceneState = 79,
 
         MAX = 255 // Maximum value for a ushort
     }
