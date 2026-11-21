@@ -30,6 +30,7 @@ namespace RealtimeService
             AreaStateService,
             WorldActionService,
             PlayerInventoryService,
+            NpcService,
         }
 
         public abstract ServiceTypes ServiceType { get; }

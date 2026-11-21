@@ -90,6 +90,11 @@ namespace RealtimeService.Scenes {
         // A client's answer to SaveCollect (G-20), to the host only: its inventory, sent just before, is the latest. The host
         // writes its save once every client has answered (or after a few seconds).
         SaveCollected = 77,
+        // The villagers as their driver runs them (A-02): position, facing, speed and animation of every villager the sender
+        // drives (the host: all but those a client is talking to; a client: the one it talks to), several to a packet.
+        // Unreliable and unsequenced, about 5 a second while they move; the host passes a client's on to the other clients.
+        // Who talks to which villager is a world action (WorldActionKind.NpcTalk).
+        NpcState = 78,
 
         MAX = 255 // Maximum value for a ushort
     }
