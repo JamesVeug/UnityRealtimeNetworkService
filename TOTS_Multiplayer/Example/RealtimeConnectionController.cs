@@ -21,6 +21,14 @@ namespace RealtimeService {
             LeavingRoom,
         }
 
+        /// <summary>
+        /// The room ended under this game while it was a client in it: it left without asking to (Photon's
+        /// <c>LeaveBecauseTheHostLeft</c>, Steam's lost connection to the host). There is no host migration, so this is
+        /// the host leaving (BACKLOG 4.3a). Not raised for a leave this game asked for, a host's own room, or a drop
+        /// of this game's connection (that reports <see cref="State.Disconnected"/> first).
+        /// </summary>
+        public event Action<string> RoomEndedByHost;
+
         public bool IsConnected => m_RealtimeService.IsConnected;
         public string PreviousRoomName => m_PreviousRoomName;
         public State CurrentState => m_CurrentState;
@@ -377,9 +385,29 @@ namespace RealtimeService {
             }
             else if (roomChangeType == RoomChangeType.Left)
             {
+                // A leave this game asked for set LeavingRoom first; still JoinedRoom means the room went from under it
+                bool endedUnderUs = m_CurrentState == State.JoinedRoom && !m_HostedLastRoom;
+                string roomName = m_RoomName;
+
                 // Photon is still on its way back to the master server here, so the layer reads as not connected;
                 // a real disconnect reports itself through OnConnectionChanged.
                 SetState(State.Connected);
+
+                if (endedUnderUs)
+                {
+                    // Forget the room, as LeaveRoom does: a later reconnect must not try to rejoin a room whose host has gone
+                    m_PreviousRoomName = roomName;
+                    m_RoomName = null;
+                    Log($"The room '{roomName}' ended under this client: the host has left.");
+                    try
+                    {
+                        RoomEndedByHost?.Invoke(roomName);
+                    }
+                    catch (Exception e)
+                    {
+                        LogError($"A listener of the room's end threw: {e}");
+                    }
+                }
             }
         }
 
