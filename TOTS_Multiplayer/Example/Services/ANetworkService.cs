@@ -36,6 +36,28 @@ namespace RealtimeService
 
         public abstract ServiceTypes ServiceType { get; }
 
+        /// <summary>
+        /// BACKLOG 4.2: a client received a Host-sequenced packet from the host with a higher sequence ID than the next it
+        /// expected, so some of the host's packets never reached it (the transports deliver reliably and in order, so this
+        /// should not happen). Raised with the service, the code and a description; <c>HostResync</c> reloads the host's world.
+        /// </summary>
+        public static event Action<ANetworkService, PacketCodes, string> HostSequenceGap;
+
+        /// <summary>Whether a gap in the host's sequence IDs for this service is worth reloading the host's world (4.2).</summary>
+        public virtual bool ResyncOnGap => true;
+
+        /// <summary>TEST AID (4.2): the next packet from the host for this service looks like one after a lost packet.</summary>
+        public void TestLoseNextFromHost()
+        {
+            IPlayer host = m_RealtimeLayer?.GetHostPlayer();
+            if (host == null || m_RealtimeLayer.LocalPlayerIsHost)
+            {
+                throw new InvalidOperationException("only a client in a room receives the host's sequence");
+            }
+
+            SetSequenceID(host.ActorID, GetSequenceID(host.ActorID) - 1);
+        }
+
         private class UnprocessedPacketCollection : List<UnprocessedPacket>
         {
             public readonly int ActorID;
@@ -476,7 +498,19 @@ namespace RealtimeService
 
                     if (sequenceID > expected)
                     {
-                        LogWarning($"{code} #{sequenceID} from the host, but #{expected} was expected: #{expected}-#{sequenceID - 1} never arrived. Applying it anyway.");
+                        string gap = $"{code} #{sequenceID} from the host, but #{expected} was expected: #{expected}-#{sequenceID - 1} never arrived";
+                        LogWarning(gap + (ResyncOnGap ? ". Applying it, and reloading the host's world (4.2)." : ". Applying it anyway."));
+                        if (ResyncOnGap)
+                        {
+                            try
+                            {
+                                HostSequenceGap?.Invoke(this, code, gap);
+                            }
+                            catch (Exception e)
+                            {
+                                LogError($"A listener of the gap threw: {e}");
+                            }
+                        }
                     }
 
                     SetSequenceID(sender.ActorID, sequenceID + 1);
