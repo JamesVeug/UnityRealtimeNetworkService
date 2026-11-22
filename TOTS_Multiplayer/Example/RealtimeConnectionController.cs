@@ -29,8 +29,53 @@ namespace RealtimeService {
         /// </summary>
         public event Action<string> RoomEndedByHost;
 
+        /// <summary>How an automatic recovery after a dropped connection went (BACKLOG 4.4).</summary>
+        public enum RecoveryOutcome
+        {
+            None,
+            /// <summary>Still trying.</summary>
+            Running,
+            /// <summary>Back in the room (a client then reloads the host's world; the host has its room open again).</summary>
+            Rejoined,
+            /// <summary>Back on the server; there was no room to go back to.</summary>
+            Reconnected,
+            /// <summary>A client was refused for good: the room has gone (its host left meanwhile) or takes nobody.</summary>
+            RoomGone,
+            /// <summary>Gave up after <see cref="RecoveryWindowSeconds"/>: this game carries on offline.</summary>
+            GaveUp,
+            /// <summary>The player left, quit or started another join or host meanwhile.</summary>
+            Cancelled,
+        }
+
+        /// <summary>A recovery started: whether there was a room to go back to, and whether this game hosted it.</summary>
+        public event Action<bool, bool> RecoveryStarted;
+
+        /// <summary>A recovery ended: how, whether there was a room, and whether this game hosted it.</summary>
+        public event Action<RecoveryOutcome, bool, bool> RecoveryEnded;
+
+        /// <summary>How long a recovery keeps trying (a router restart takes about a minute).</summary>
+        public const float RecoveryWindowSeconds = 60f;
+
+        // Pauses between a recovery's tries, the last repeated
+        private static readonly int[] RecoveryPausesMilliseconds = { 1000, 2000, 3000, 5000, 8000, 10000 };
+
+        public RecoveryOutcome LastRecovery { get; private set; }
+        public int RecoveryTries { get; private set; }
+        public string RecoveryLastError { get; private set; } = "";
+        public bool RecoveryInRoom { get; private set; }
+        public bool RecoveryHosted { get; private set; }
+        public DateTime RecoveryStartedUtc { get; private set; }
+        public DateTime RecoveryEndedUtc { get; private set; }
+        public bool IsRecovering => m_IsRecovering;
+
+        /// <summary>A client cut off from its host's room and trying to get back: it still counts as a client (no saves, G-20).</summary>
+        public bool RejoiningAsClient => m_IsRecovering && RecoveryInRoom && !RecoveryHosted;
+
+        private bool m_RecoveryCancelled;
+
         public bool IsConnected => m_RealtimeService.IsConnected;
         public string PreviousRoomName => m_PreviousRoomName;
+        public string RoomName => m_RoomName;
         public State CurrentState => m_CurrentState;
 
         /// <summary>How many times a request that allows retrying is sent before its failure is reported.</summary>
@@ -202,6 +247,7 @@ namespace RealtimeService {
                 return Result.Failure(-1, "RealtimeService is not initialized.");
             }
 
+            CancelRecovery("another room is being created", forgetRoom: false);
             SetState(State.CreatingRoom);
             var createRoomRequest = new Func<UniTask<Result>>(() => m_RealtimeService.CreateRoom(roomName));
             Result result = await SendRequest(createRoomRequest, State.CreatingRoom, allowRetrying, true, false);
@@ -246,6 +292,7 @@ namespace RealtimeService {
                 return Result.Failure(-1, "Room name is not set. Please set a room name before joining.");
             }
 
+            CancelRecovery("another join was started", forgetRoom: false);
             SetState(State.JoiningRoom);
             string roomName = m_RoomName;
             var joinRoomRequest = new Func<UniTask<Result>>(() => m_RealtimeService.JoinRoom(roomName, createIfNotExists));
@@ -268,6 +315,9 @@ namespace RealtimeService {
 
         public async UniTask<Result> LeaveRoom(bool becomeInactive = false)
         {
+            // The player leaves (quits to the menu) while cut off: the recovery stops and forgets the room
+            CancelRecovery("the room was left");
+
             if (m_RealtimeService == null || !m_RealtimeService.HasJoinedRoom)
             {
                 LogError("Cannot leave room: Not connected or no room joined.");
@@ -321,23 +371,163 @@ namespace RealtimeService {
             }
         }
 
+        /// <summary>
+        /// After a drop (BACKLOG 4.4): back into the room this game was in (a client never creates it, G-21; the host does,
+        /// as its room went with it), or back onto the server. Tries for <see cref="RecoveryWindowSeconds"/> with growing
+        /// pauses (a router restart takes about a minute); a client refused for good (the room has gone: its host left
+        /// meanwhile) stops at once. A client that gets back is sent the host's world, which loads in place of its own (the
+        /// join handshake, as any join from inside a world).
+        /// </summary>
         private async UniTaskVoid RecoverConnection(State previousState)
         {
+            bool inRoom = !string.IsNullOrEmpty(m_RoomName);
+            if (!inRoom && previousState < State.Connected)
+            {
+                return; // was not connected: nothing to go back to
+            }
+
             m_IsRecovering = true;
+            m_RecoveryCancelled = false;
+            RecoveryInRoom = inRoom;
+            RecoveryHosted = inRoom && m_HostedLastRoom;
+            RecoveryTries = 0;
+            RecoveryLastError = "";
+            RecoveryStartedUtc = DateTime.UtcNow;
+            LastRecovery = RecoveryOutcome.Running;
+            bool hosted = RecoveryHosted;
+            string roomName = m_RoomName;
+            RecoveryOutcome outcome = RecoveryOutcome.GaveUp;
+            Log("Recovering the connection: " +
+                (inRoom ? $"back into room '{roomName}' ({(hosted ? "this game hosts it: it creates it again if it has gone" : "a client: never creates it")})" : "back onto the server") +
+                $", for up to {RecoveryWindowSeconds:0} s.");
+            Raise(() => RecoveryStarted?.Invoke(inRoom, hosted));
+
             try
             {
-                if (!string.IsNullOrEmpty(m_RoomName))
+                // Out of the layer's callback that reported the drop before connecting again
+                await UniTask.Yield();
+                while (true)
                 {
-                    await RejoinRoom(createIfNotExists: m_HostedLastRoom);
+                    if (m_RecoveryCancelled)
+                    {
+                        outcome = RecoveryOutcome.Cancelled;
+                        break;
+                    }
+
+                    RecoveryTries++;
+                    Result result;
+                    if (inRoom)
+                    {
+                        // A client never creates the room (G-21); the host rejoins its own (as the same actor while Photon keeps
+                        // it inactive) or, once it has gone, creates it again
+                        Func<UniTask<Result>> rejoin = () => m_RealtimeService.JoinRoom(roomName, hosted);
+                        result = await SendRequest(rejoin, State.RejoiningRoom, false, true, false);
+                    }
+                    else
+                    {
+                        result = await ReconnectToServer(allowRetrying: false);
+                    }
+
+                    if (m_RecoveryCancelled)
+                    {
+                        outcome = RecoveryOutcome.Cancelled;
+                        if (result.Successful && inRoom && m_RealtimeService.HasJoinedRoom)
+                        {
+                            // The player went elsewhere meanwhile: out of the room again (LeaveRoom sees the cancel)
+                            SetState(State.LeavingRoom);
+                            await m_RealtimeService.LeaveRoom();
+                        }
+
+                        break;
+                    }
+
+                    if (result.Successful)
+                    {
+                        outcome = inRoom ? RecoveryOutcome.Rejoined : RecoveryOutcome.Reconnected;
+                        if (inRoom && m_RealtimeService.CurrentRoom != null)
+                        {
+                            m_RoomName = m_RealtimeService.CurrentRoom.Name;
+                        }
+
+                        break;
+                    }
+
+                    RecoveryLastError = $"[{result.ErrorCode}] {result.Message}";
+                    if (inRoom && !hosted && result.IsPermanent)
+                    {
+                        outcome = RecoveryOutcome.RoomGone;
+                        break;
+                    }
+
+                    int pause = RecoveryPausesMilliseconds[Math.Min(RecoveryTries - 1, RecoveryPausesMilliseconds.Length - 1)];
+                    double elapsed = (DateTime.UtcNow - RecoveryStartedUtc).TotalSeconds;
+                    if (elapsed + pause / 1000.0 > RecoveryWindowSeconds)
+                    {
+                        outcome = RecoveryOutcome.GaveUp;
+                        break;
+                    }
+
+                    Log($"Recovery try {RecoveryTries} failed ({RecoveryLastError}); next in {pause / 1000.0:0} s.");
+                    await UniTask.Delay(pause, ignoreTimeScale: true);
                 }
-                else if (previousState >= State.Connected)
-                {
-                    await ReconnectToServer();
-                }
+            }
+            catch (Exception e)
+            {
+                LogError($"The recovery threw: {e}");
+                RecoveryLastError = e.Message;
+                outcome = RecoveryOutcome.GaveUp;
             }
             finally
             {
+                if (inRoom && (outcome == RecoveryOutcome.RoomGone || outcome == RecoveryOutcome.GaveUp))
+                {
+                    // Out of the room for good: a later reconnect must not try it again
+                    m_PreviousRoomName = roomName;
+                    if (m_RoomName == roomName)
+                    {
+                        m_RoomName = null;
+                    }
+                }
+
                 m_IsRecovering = false;
+                LastRecovery = outcome;
+                RecoveryEndedUtc = DateTime.UtcNow;
+                SettleState();
+                bool ok = outcome == RecoveryOutcome.Rejoined || outcome == RecoveryOutcome.Reconnected;
+                Log($"Recovery ended: {outcome} after {RecoveryTries} tr{(RecoveryTries == 1 ? "y" : "ies")} and {(RecoveryEndedUtc - RecoveryStartedUtc).TotalSeconds:0.0} s" +
+                    (ok || string.IsNullOrEmpty(RecoveryLastError) ? "." : $" (last: {RecoveryLastError})."));
+                Raise(() => RecoveryEnded?.Invoke(outcome, inRoom, hosted));
+            }
+        }
+
+        /// <summary>Stops a running recovery: the player left, quit or started another join or host (BACKLOG 4.4).</summary>
+        public void CancelRecovery(string why, bool forgetRoom = true)
+        {
+            if (!m_IsRecovering || m_RecoveryCancelled)
+            {
+                return;
+            }
+
+            m_RecoveryCancelled = true;
+            if (forgetRoom && RecoveryInRoom && !string.IsNullOrEmpty(m_RoomName))
+            {
+                // No going back into that room afterwards
+                m_PreviousRoomName = m_RoomName;
+                m_RoomName = null;
+            }
+
+            Log($"Recovery cancelled: {why}.");
+        }
+
+        private void Raise(Action raise)
+        {
+            try
+            {
+                raise();
+            }
+            catch (Exception e)
+            {
+                LogError($"A recovery listener threw: {e}");
             }
         }
 
@@ -385,13 +575,17 @@ namespace RealtimeService {
             }
             else if (roomChangeType == RoomChangeType.Left)
             {
-                // A leave this game asked for set LeavingRoom first; still JoinedRoom means the room went from under it
+                // A leave this game asked for set LeavingRoom first; still JoinedRoom means the room went from under it. A drop
+                // reports Disconnected first (the Photon layer raises a drop's Left after it), so it is not this.
                 bool endedUnderUs = m_CurrentState == State.JoinedRoom && !m_HostedLastRoom;
                 string roomName = m_RoomName;
 
                 // Photon is still on its way back to the master server here, so the layer reads as not connected;
-                // a real disconnect reports itself through OnConnectionChanged.
-                SetState(State.Connected);
+                // a real disconnect reports itself through OnConnectionChanged. After a drop the state is the recovery's.
+                if (m_CurrentState == State.JoinedRoom || m_CurrentState == State.LeavingRoom)
+                {
+                    SetState(State.Connected);
+                }
 
                 if (endedUnderUs)
                 {
