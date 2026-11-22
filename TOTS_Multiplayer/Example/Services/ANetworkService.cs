@@ -437,7 +437,7 @@ namespace RealtimeService
                 }
 
                 // The handshake's own packets are handled at once. Everything else waits for the world.
-                if (code != PacketCodes.SnapshotChunk && code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices)
+                if (code != PacketCodes.SnapshotChunk && code != PacketCodes.ServiceSync && code != PacketCodes.RequestSyncServices && code != PacketCodes.JoinRefused)
                 {
                     if (!KeepUntilSynced(code))
                     {

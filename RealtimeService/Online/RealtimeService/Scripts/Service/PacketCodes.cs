@@ -98,6 +98,9 @@ namespace RealtimeService.Scenes {
         // A player's game started or ended a cutscene (A-09): which kind and its name, from that player; Host-sequenced (the
         // host passes a client's on). Every game shows it on that player's name tag; a joiner gets everyone's in its snapshot.
         CutsceneState = 79,
+        // The host refuses a joiner's snapshot request (BACKLOG 4.9: its mod or game build differs), to that joiner only,
+        // with the reason; the joiner's join fails and it leaves the room.
+        JoinRefused = 80,
 
         MAX = 255 // Maximum value for a ushort
     }
