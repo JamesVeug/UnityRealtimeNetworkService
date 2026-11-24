@@ -101,6 +101,10 @@ namespace RealtimeService.Scenes {
         // The host refuses a joiner's snapshot request (BACKLOG 4.9: its mod or game build differs), to that joiner only,
         // with the reason; the joiner's join fails and it leaves the room.
         JoinRefused = 80,
+        // The background villagers and animals as the host runs them (A-14): position, facing, speed and animation of every
+        // instance of the game's tertiary pool the host has in use, and those it put back, several to a packet. From the host
+        // to everyone, unreliable and unsequenced, about 5 a second while they move.
+        BackgroundState = 81,
 
         MAX = 255 // Maximum value for a ushort
     }

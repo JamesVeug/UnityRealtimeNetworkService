@@ -32,6 +32,7 @@ namespace RealtimeService
             PlayerInventoryService,
             NpcService,
             CutsceneService,
+            BackgroundService,
         }
 
         public abstract ServiceTypes ServiceType { get; }
