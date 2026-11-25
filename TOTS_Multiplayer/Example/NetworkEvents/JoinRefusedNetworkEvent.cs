@@ -16,6 +16,8 @@ namespace RealtimeService.Events
         PasswordMissing = 2,
         /// <summary>The joiner's password is not the room's.</summary>
         PasswordWrong = 3,
+        /// <summary>5.5: the host removed this player from the room with block; refused until the room ends.</summary>
+        Blocked = 4,
     }
 
     /// <summary>
