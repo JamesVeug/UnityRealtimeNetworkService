@@ -146,7 +146,7 @@ namespace RealtimeService {
             Result result = default;
             for (int attempt = 1; attempt <= attempts; attempt++) {
                 if (attempt > 1) {
-                    await UniTask.Delay(RetryDelayMilliseconds);
+                    await UniTask.Delay(RetryDelayMilliseconds, ignoreTimeScale: true); // the game's time stands still while paused (BUG-81)
                     Log($"Retrying (attempt {attempt} of {attempts}) after: {result.Message}");
                 }
 
