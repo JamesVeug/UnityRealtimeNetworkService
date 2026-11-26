@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using UnityEngine;
 
@@ -13,16 +14,51 @@ namespace RealtimeService.Scenes {
         public static List<Type> AllNetworkEvents = new List<Type>(); 
         
         
+        /// <summary>
+        /// A listener or pre-send callback for one event type, as a delegate built once (BACKLOG 4.7: it used to be a
+        /// MethodInfo invoked by reflection for every packet).
+        /// </summary>
         public readonly struct PacketCallback {
             public readonly Type Type;
-            public readonly object Instance;
-            public readonly MethodInfo InvokeMethod;
-            
-            public PacketCallback(Type type, object instance, MethodInfo invokeMethod) {
+
+            /// <summary>The delegate that was registered, to find it again when it is removed.</summary>
+            public readonly Delegate Original;
+
+            /// <summary>A listener: takes the event (null for a pre-send callback).</summary>
+            public readonly Action<INetworkEvent> Handle;
+
+            /// <summary>A pre-send callback: true sends the event (null for a listener).</summary>
+            public readonly Func<INetworkEvent, bool> PreSend;
+
+            public PacketCallback(Type type, Delegate original, Action<INetworkEvent> handle, Func<INetworkEvent, bool> preSend) {
                 Type = type;
-                Instance = instance;
-                InvokeMethod = invokeMethod;
+                Original = original;
+                Handle = handle;
+                PreSend = preSend;
             }
+
+            public static PacketCallback Listener<T>(Action<T> callback) where T : INetworkEvent {
+                return new PacketCallback(typeof(T), callback, networkEvent => callback((T)networkEvent), null);
+            }
+
+            public static PacketCallback PreSender<T>(Func<T, bool> callback) where T : INetworkEvent {
+                return new PacketCallback(typeof(T), callback, null, networkEvent => callback((T)networkEvent));
+            }
+
+            /// <summary>Whether this is <paramref name="callback"/>, registered for <typeparamref name="T"/>.</summary>
+            public bool Is<T>(Delegate callback) where T : INetworkEvent {
+                return Type == typeof(T) && Equals(Original, callback);
+            }
+        }
+
+        // Each event type's deserializing constructor, new T(Packet, BinaryReader), compiled once (4.7)
+        private static readonly Dictionary<Type, Func<Packet, BinaryReader, INetworkEvent>> s_Readers = new();
+
+        private static readonly MethodInfo s_RaiseAs = typeof(NetworkEventDispatcher).GetMethod(nameof(RaiseAs), BindingFlags.NonPublic | BindingFlags.Static);
+
+        // NetworkEvents<T>.Raise for an event known only as INetworkEvent
+        private static void RaiseAs<T>(INetworkEvent networkEvent) where T : INetworkEvent {
+            NetworkEvents<T>.Raise((T)networkEvent);
         }
 
         public List<ANetworkService> Services => m_Services;
@@ -49,9 +85,9 @@ namespace RealtimeService.Scenes {
                     m_ReceivePacketListeners[code] = new();
                 }
 
-                MethodInfo networkEventsRaise = typeof(NetworkEvents<>).MakeGenericType(type).GetMethod("Raise");
-                PacketCallback packetCallback = new PacketCallback(type, null, networkEventsRaise);
-                m_ReceivePacketListeners[code].Add(packetCallback);
+                // NetworkEvents<T>.Raise(instance), as a delegate
+                var raise = (Action<INetworkEvent>)Delegate.CreateDelegate(typeof(Action<INetworkEvent>), s_RaiseAs.MakeGenericMethod(type));
+                m_ReceivePacketListeners[code].Add(new PacketCallback(type, null, raise, null));
             });
             
             BroadcastNetworkEvent.ListenForBroadcasts(OnLocalPlayerRequestSendingPacket);
@@ -161,8 +197,7 @@ namespace RealtimeService.Scenes {
                 // If the service has a pre-send request callback then we invoke it
                 // This allows the service to modify the packet before it is sent
                 Log("Invoking pre-send request callback for service: " + service.GetType().Name);
-                object result = callback.InvokeMethod.Invoke(callback.Instance, new object[] { networkEvent });
-                if (result is bool shouldSend && shouldSend)
+                if (callback.PreSend(networkEvent))
                 {
                     for (var j = 0; j < m_Services.Count; j++)
                     {
@@ -193,18 +228,39 @@ namespace RealtimeService.Scenes {
         public void ProcessNetworkEvent(INetworkEvent packet)
         {
             if(m_ReceivePacketListeners.TryGetValue(packet.PacketCode, out var callbacks)){
-                foreach (PacketCallback pair in callbacks)
+                for (int i = 0; i < callbacks.Count; i++)
                 {
-                    MethodInfo raiseStaticMethodInfo = pair.InvokeMethod; // NetworkEvents<T>.Raise(instance);
-                    raiseStaticMethodInfo.Invoke(pair.Instance, new object[] { packet });
+                    callbacks[i].Handle(packet); // NetworkEvents<T>.Raise(instance);
                 }
             }
         }
 
+        /// <summary>new T(packet, reader) for the event type <paramref name="type"/>.</summary>
         public INetworkEvent CreateNewNetworkEvent(Packet packet, Type type, BinaryReader reader)
         {
-            INetworkEvent instance = (INetworkEvent)Activator.CreateInstance(type, packet, reader); // new T(packet, localPlayerIsHost);
-            return instance;
+            if (!s_Readers.TryGetValue(type, out Func<Packet, BinaryReader, INetworkEvent> read))
+            {
+                read = CompileReader(type);
+                s_Readers[type] = read;
+            }
+
+            return read(packet, reader);
+        }
+
+        private static Func<Packet, BinaryReader, INetworkEvent> CompileReader(Type type)
+        {
+            ConstructorInfo constructor = type.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new[] { typeof(Packet), typeof(BinaryReader) }, null);
+            if (constructor == null)
+            {
+                // As before: Activator finds nothing either, and says so when a packet of this type arrives
+                return (packet, reader) => (INetworkEvent)Activator.CreateInstance(type, packet, reader);
+            }
+
+            ParameterExpression packetParameter = Expression.Parameter(typeof(Packet), "packet");
+            ParameterExpression readerParameter = Expression.Parameter(typeof(BinaryReader), "reader");
+            Expression body = Expression.Convert(Expression.New(constructor, packetParameter, readerParameter), typeof(INetworkEvent));
+            return Expression.Lambda<Func<Packet, BinaryReader, INetworkEvent>>(body, packetParameter, readerParameter).Compile();
         }
 
         private void OnPlayerPropertiesBroadcasted(IRealtimePlayerProperties arg2)

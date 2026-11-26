@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using Cysharp.Threading.Tasks;
 using RealtimeService.Scenes;
@@ -663,10 +662,9 @@ namespace RealtimeService
             // HostPacketService.OnKickPlayer(T t);
             if (TryGetListeners(networkEvent.PacketCode, out var callbacks))
             {
-                foreach (NetworkEventDispatcher.PacketCallback pair in callbacks)
+                for (int i = 0; i < callbacks.Count; i++)
                 {
-                    MethodInfo raiseStaticMethodInfo = pair.InvokeMethod; // NetworkEvents<T>.Raise(instance);
-                    raiseStaticMethodInfo.Invoke(pair.Instance, new object[] { networkEvent });
+                    callbacks[i].Handle(networkEvent);
                 }
             }
 
@@ -682,12 +680,7 @@ namespace RealtimeService
 
         protected void OnReceivedPacket<T>(Action<T> callback) where T : INetworkEvent
         {
-            NetworkEventDispatcher.PacketCallback packetCallback = new NetworkEventDispatcher.PacketCallback
-            (
-                typeof(T),
-                callback.Target,
-                callback.Method
-            );
+            NetworkEventDispatcher.PacketCallback packetCallback = NetworkEventDispatcher.PacketCallback.Listener(callback);
 
             INetworkEvent networkEvent = Activator.CreateInstance<T>();
             PacketCodes packetCode = networkEvent.PacketCode;
@@ -706,16 +699,14 @@ namespace RealtimeService
             PacketCodes packetCode = networkEvent.PacketCode;
             if (m_ReceivePacketListeners.TryGetValue(packetCode, out var listeners))
             {
-                NetworkEventDispatcher.PacketCallback packetCallback = new NetworkEventDispatcher.PacketCallback
-                (
-                    typeof(T),
-                    callback.Target,
-                    callback.Method
-                );
-
-                if (listeners.Remove(packetCallback) && listeners.Count == 0)
+                int index = listeners.FindIndex(listener => listener.Is<T>(callback));
+                if (index >= 0)
                 {
-                    m_ReceivePacketListeners.Remove(packetCode);
+                    listeners.RemoveAt(index);
+                    if (listeners.Count == 0)
+                    {
+                        m_ReceivePacketListeners.Remove(packetCode);
+                    }
                 }
             }
         }
@@ -740,12 +731,7 @@ namespace RealtimeService
 
         protected void OnPreSendPacket<T>(Func<T, bool> callback) where T : INetworkEvent
         {
-            NetworkEventDispatcher.PacketCallback packetCallback = new NetworkEventDispatcher.PacketCallback
-            (
-                typeof(T),
-                callback.Target,
-                callback.Method
-            );
+            NetworkEventDispatcher.PacketCallback packetCallback = NetworkEventDispatcher.PacketCallback.PreSender(callback);
 
             INetworkEvent networkEvent = Activator.CreateInstance<T>();
             PacketCodes packetCode = networkEvent.PacketCode;
@@ -758,22 +744,21 @@ namespace RealtimeService
             listeners.Add(packetCallback);
         }
 
-        protected void IgnorePreSendPacket<T>(Action<T> callback) where T : INetworkEvent
+        // Takes what OnPreSendPacket took (an Action<T> here never matched one)
+        protected void IgnorePreSendPacket<T>(Func<T, bool> callback) where T : INetworkEvent
         {
             INetworkEvent networkEvent = Activator.CreateInstance<T>();
             PacketCodes packetCode = networkEvent.PacketCode;
             if (m_PreSendPacketListeners.TryGetValue(packetCode, out var listeners))
             {
-                NetworkEventDispatcher.PacketCallback packetCallback = new NetworkEventDispatcher.PacketCallback
-                (
-                    typeof(T),
-                    callback.Target,
-                    callback.Method
-                );
-
-                if (listeners.Remove(packetCallback) && listeners.Count == 0)
+                int index = listeners.FindIndex(listener => listener.Is<T>(callback));
+                if (index >= 0)
                 {
-                    m_PreSendPacketListeners.Remove(packetCode);
+                    listeners.RemoveAt(index);
+                    if (listeners.Count == 0)
+                    {
+                        m_PreSendPacketListeners.Remove(packetCode);
+                    }
                 }
             }
         }
