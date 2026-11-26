@@ -8,4 +8,6 @@ public class RealtimeConfig : ScriptableObject
     public int EmptyRoomTTL = 60;
     public int PlayerTTL = 60;
     public int MaxPlayers = 10;
+    /// <summary>The port a game hosting over the Direct transport listens on (backlog 6.5).</summary>
+    public int Port = 7777;
 }

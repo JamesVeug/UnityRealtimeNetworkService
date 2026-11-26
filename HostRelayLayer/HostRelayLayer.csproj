@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The host-relay protocol shared by the transports that have no server of their own (Steam, Direct): the host hands
+        out actor IDs, keeps everyone's player list and forwards packets between clients. Each transport supplies only its
+        connections and how a room is found (SteamService, DirectService). C# 7.3, like the other library projects.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>7.3</LangVersion>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER</DefineConstants>
+        <DefineConstants>$(DefineConstants);UNITY_2017_4_OR_NEWER</DefineConstants>
+        <ImplicitUsings>disable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="UnityEngine.Modules" Version="2022.3.38" IncludeAssets="compile" >
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\RealtimeService\RealtimeService.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/UniTask.dll" private="false" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

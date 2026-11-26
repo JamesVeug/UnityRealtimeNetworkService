@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Backlog 6.5: the Direct transport. The host-relay protocol (HostRelayLayer) over UDP with LiteNetLib (MIT): the
+        host's game listens on a port, the others connect to its address. No service, no account. C# 7.3, like the other
+        library projects.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>7.3</LangVersion>
+        <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER</DefineConstants>
+        <DefineConstants>$(DefineConstants);UNITY_2017_4_OR_NEWER</DefineConstants>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <!-- LiteNetLib.dll next to this one in bin, where the plugin's Deploy target packages it from -->
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="UnityEngine.Modules" Version="2022.3.38" IncludeAssets="compile" >
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <!-- Its net471 build: no dependencies beyond the framework, which the game's Mono has -->
+        <PackageReference Include="LiteNetLib" Version="1.3.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\RealtimeService\RealtimeService.csproj" />
+        <ProjectReference Include="..\HostRelayLayer\HostRelayLayer.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="$(TOTSPath)/TotS_Data/Managed/UniTask.dll" private="false" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>
