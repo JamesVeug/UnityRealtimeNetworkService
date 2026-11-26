@@ -43,6 +43,7 @@ namespace RealtimeService.Scripts.HostRelay
         {
             m_Role = RelayRole.Host;
             ClearRoomState();
+            ForgetDrop();
 
             string localUserID = LocalUserID;
             RelayPlayer host = new RelayPlayer(m_NextActorID++, GetOrAssignUniqueID(localUserID), localUserID, true, true, LocalPropertiesForRoom());
@@ -83,8 +84,10 @@ namespace RealtimeService.Scripts.HostRelay
                 return false;
             }
 
-            // The host counts as one player
-            if (m_Peers.Count + 1 >= room.MaxPlayers)
+            // The host counts as one player. One connection more than the room holds is let in: a player coming back after a
+            // drop may connect before the host has noticed their old connection die, which their Hello then replaces. The
+            // Hello decides whether the room is full (HostOnHello).
+            if (m_Peers.Count >= room.MaxPlayers)
             {
                 refusal = "The room is full";
                 return false;
@@ -203,6 +206,13 @@ namespace RealtimeService.Scripts.HostRelay
             {
                 Log("User " + userID + " connected again. Dropping their earlier connection.");
                 DropPeer(earlier, "Replaced by a newer connection");
+            }
+
+            // The host counts as one player
+            if (CountPlayersInRoom(peer) + 1 >= m_CurrentRoom.RelayProperties.MaxPlayers)
+            {
+                Refuse(peer, "The room is full.");
+                return;
             }
 
             RelayPlayer player = new RelayPlayer(m_NextActorID++, GetOrAssignUniqueID(userID), userID, false, false, shared);
@@ -373,6 +383,21 @@ namespace RealtimeService.Scripts.HostRelay
             }
 
             return null;
+        }
+
+        /// <summary>Clients that have said Hello, but <paramref name="except"/>.</summary>
+        private int CountPlayersInRoom(RelayPeer except)
+        {
+            int count = 0;
+            foreach (RelayPeer peer in m_Peers.Values)
+            {
+                if (peer != except && peer.RoomPlayer != null)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private RelayPeer FindPeerByUserID(string userID, RelayPeer except)

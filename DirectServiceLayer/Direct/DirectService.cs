@@ -49,6 +49,15 @@ namespace RealtimeService.Scripts.DirectLayer
         private readonly List<Lingering> m_Lingering = new List<Lingering>();
         private string m_FallbackUserID;
 
+        // Test aid (SimulateDrop): joins get no answer until this time (realtimeSinceStartup), and a simulated drop is
+        // noticed on this side at m_SimulatedDropNoticeAt
+        private float m_SimulatedOutageUntil = -1f;
+        private float m_SimulatedDropNoticeAt = -1f;
+
+        // An address nothing answers at (RFC 5737's TEST-NET-1): where a join goes during a simulated outage, so it fails
+        // as one does with the network away, through LiteNetLib's own "no answer"
+        private const string UnansweredAddress = "192.0.2.1";
+
         protected override string LayerName { get { return "DirectService"; } }
 
         protected override bool TransportValid { get { return true; } }
@@ -161,6 +170,12 @@ namespace RealtimeService.Scripts.DirectLayer
                 return Result.PermanentFailure(ErrorRoomNotFound, bad);
             }
 
+            if (SimulatedOutageSecondsLeft > 0)
+            {
+                LogWarning("Test aid: the network is away for " + SimulatedOutageSecondsLeft.ToString("0.0") + " s more; this join will get no answer.");
+                host = UnansweredAddress;
+            }
+
             m_RoomOperationRunning = true;
             try
             {
@@ -182,7 +197,8 @@ namespace RealtimeService.Scripts.DirectLayer
                     CloseRoomTransport();
                     string unknown = "Could not find the host \"" + host + "\": " + e.Message;
                     LogError(unknown);
-                    return Result.PermanentFailure(ErrorRoomNotFound, unknown);
+                    // With the network away a host name cannot be looked up either
+                    return RetryableWhileRejoining(roomName, Result.PermanentFailure(ErrorRoomNotFound, unknown));
                 }
 
                 if (peer == null)
@@ -233,6 +249,11 @@ namespace RealtimeService.Scripts.DirectLayer
 
         protected override RelaySendStatus TransportSend(RelayPeer peer, byte[] message, bool reliable)
         {
+            if (m_SimulatedDropNoticeAt >= 0f)
+            {
+                return RelaySendStatus.Sent; // lost on the way, as everything is in a real drop
+            }
+
             NetPeer link = peer.Link as NetPeer;
             if (link == null || (link.ConnectionState & ConnectionState.Connected) == 0)
             {
@@ -283,12 +304,63 @@ namespace RealtimeService.Scripts.DirectLayer
             NetManager net = m_Net;
             m_Net = null;
             m_Lingering.Clear();
+            m_SimulatedDropNoticeAt = -1f;
             StopManager(net); // tells every connection it is closing
         }
 
         protected override void OnServiceUpdate()
         {
             ServiceBrowsing(); // Browsing: the local network's rooms
+
+            if (m_SimulatedDropNoticeAt >= 0f && UnityEngine.Time.realtimeSinceStartup >= m_SimulatedDropNoticeAt)
+            {
+                m_SimulatedDropNoticeAt = -1f;
+                if (IsClientRole && HostPeer != null)
+                {
+                    ClientHostDisconnected(Describe(DisconnectReason.Timeout, null) + " (test aid)", false, true);
+                }
+            }
+        }
+
+        #endregion
+
+        #region Test aid
+
+        /// <summary>
+        /// Test aid (BACKLOG 4.4): drops this client's connection to its host as a network failure would, and keeps the
+        /// network away for <paramref name="seconds"/> from now (joins get no answer meanwhile). The socket closes without
+        /// a word, so the host times the player out with LiteNetLib's own timeout; LiteNetLib's loss simulation is not in
+        /// its release build, so this side's own timeout is reported here after the same time. Returns false when this game
+        /// is no client in a room (only the outage is set then). <paramref name="noticeSeconds"/>: when this side notices
+        /// instead (a socket error is noticed at once), so it can come back before the host has noticed.
+        /// </summary>
+        public bool SimulateDrop(float seconds, float noticeSeconds = -1f)
+        {
+            m_SimulatedOutageUntil = UnityEngine.Time.realtimeSinceStartup + Math.Max(0f, seconds);
+            if (!IsClientRole || CurrentRoom == null || m_Net == null || m_SimulatedDropNoticeAt >= 0f)
+            {
+                return false;
+            }
+
+            LogWarning("Test aid: simulating a lost connection (the socket closes without a word; the network is away for " + seconds.ToString("0.#") + " s).");
+            int timeout = m_Net.DisconnectTimeout;
+            try
+            {
+                m_Net.Stop(false); // no goodbye: to the host this player just goes quiet
+            }
+            catch (Exception e)
+            {
+                LogWarning("Error while closing the network socket: " + e.Message);
+            }
+
+            m_SimulatedDropNoticeAt = UnityEngine.Time.realtimeSinceStartup + (noticeSeconds >= 0f ? noticeSeconds : timeout / 1000f);
+            return true;
+        }
+
+        /// <summary>Seconds left of a simulated outage (SimulateDrop), 0 when none.</summary>
+        public double SimulatedOutageSecondsLeft
+        {
+            get { return Math.Max(0.0, m_SimulatedOutageUntil - UnityEngine.Time.realtimeSinceStartup); }
         }
 
         #endregion
@@ -383,10 +455,14 @@ namespace RealtimeService.Scripts.DirectLayer
 
             if (IsClientRole && HostPeer != null && HostPeer.Link == peer)
             {
-                // Nobody at that address, or turned away: trying again will not help
+                // While joining: nobody at that address, or turned away: trying again will not help (except while rejoining
+                // after a drop, HostRelayService). In the room: the connection died (no word from the host) rather than the
+                // host closing it, so the game tries to get back in.
                 bool permanent = info.Reason == DisconnectReason.ConnectionFailed || info.Reason == DisconnectReason.ConnectionRejected
                                  || info.Reason == DisconnectReason.HostUnreachable || info.Reason == DisconnectReason.UnknownHost;
-                ClientHostDisconnected(why, permanent);
+                bool lost = info.Reason == DisconnectReason.Timeout || info.Reason == DisconnectReason.HostUnreachable
+                            || info.Reason == DisconnectReason.NetworkUnreachable;
+                ClientHostDisconnected(why, permanent, lost);
             }
         }
 
@@ -420,7 +496,15 @@ namespace RealtimeService.Scripts.DirectLayer
                 }
             }
 
-            switch (info.Reason)
+            string described = Describe(info.Reason, extra);
+            return described == info.Reason.ToString() && info.SocketErrorCode != SocketError.Success
+                ? described + " (" + info.SocketErrorCode + ")"
+                : described;
+        }
+
+        private static string Describe(DisconnectReason reason, string extra)
+        {
+            switch (reason)
             {
                 case DisconnectReason.ConnectionFailed:
                     return "no answer from that address. Check the address, that the host is hosting, and on the internet that the host's port is open (forwarded on their router)";
@@ -436,7 +520,7 @@ namespace RealtimeService.Scripts.DirectLayer
                 case DisconnectReason.UnknownHost:
                     return "no computer has that name";
                 default:
-                    return info.Reason + (info.SocketErrorCode != SocketError.Success ? " (" + info.SocketErrorCode + ")" : "");
+                    return reason.ToString();
             }
         }
 

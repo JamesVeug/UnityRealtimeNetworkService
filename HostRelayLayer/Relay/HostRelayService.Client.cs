@@ -22,6 +22,10 @@ namespace RealtimeService.Scripts.HostRelay
         private bool m_Joining;
         private bool m_JoinFinished;
         private Result m_JoinResult;
+        private string m_JoiningRoomName;
+
+        // The name this client joined its room by (the host's address as typed, on Direct), which a rejoin uses
+        private string m_JoinedAsName;
 
         /// <summary>A client's connection to its host; null on the host and in no room.</summary>
         protected RelayPeer HostPeer { get { return m_HostPeer; } }
@@ -68,9 +72,11 @@ namespace RealtimeService.Scripts.HostRelay
 
         /// <summary>
         /// The connection to the host closed or never opened. <paramref name="permanent"/>: while joining, a failure a retry
-        /// cannot cure (no host at that address), which RealtimeConnectionController does not retry.
+        /// cannot cure (no host at that address), which RealtimeConnectionController does not retry; not while rejoining
+        /// after a drop. <paramref name="connectionLost"/>: in the room, the connection died (a timeout, the network gone)
+        /// rather than the host closing it, so the game tries to get back in (BACKLOG 4.4).
         /// </summary>
-        protected void ClientHostDisconnected(string why, bool permanent = false)
+        protected void ClientHostDisconnected(string why, bool permanent = false, bool connectionLost = false)
         {
             if (m_HostPeer == null)
             {
@@ -81,11 +87,18 @@ namespace RealtimeService.Scripts.HostRelay
             {
                 // Still joining. ClientAwaitWelcome cleans up when it sees the result.
                 string reason = "Could not connect to the host of the room: " + why;
+                permanent = permanent && !IsRejoinAfterDrop(m_JoiningRoomName);
                 FinishJoin(permanent ? Result.PermanentFailure(ErrorJoinRefused, reason) : Result.Failure(ErrorJoinRefused, reason));
                 return;
             }
 
-            // There is no host migration: without the host there is no room
+            if (connectionLost)
+            {
+                LeaveCurrentRoomByDrop(why);
+                return;
+            }
+
+            // The host closed it: there is no host migration, and without the host there is no room
             LogWarning("Lost the connection to the host (" + why + "). Leaving the room.");
             LeaveCurrentRoom();
         }
@@ -96,6 +109,7 @@ namespace RealtimeService.Scripts.HostRelay
         /// </summary>
         protected async UniTask<Result> ClientAwaitWelcome(string roomName)
         {
+            m_JoiningRoomName = roomName;
             bool joinAnswered = await WaitWhile(() => !m_JoinFinished);
             m_Joining = false;
 
@@ -149,7 +163,9 @@ namespace RealtimeService.Scripts.HostRelay
             {
                 string reason = reader.ReadString();
                 LogWarning("The host refused the join: " + reason);
-                FinishJoin(Result.Failure(ErrorJoinRefused, reason));
+                // The host's answer (another version, the room full): asking again would get the same, but while rejoining
+                // after a drop, when the room may change within the recovery's time
+                FinishJoin(IsRejoinAfterDrop(m_JoiningRoomName) ? Result.Failure(ErrorJoinRefused, reason) : Result.PermanentFailure(ErrorJoinRefused, reason));
                 return;
             }
 
@@ -253,6 +269,8 @@ namespace RealtimeService.Scripts.HostRelay
             m_CurrentRoom = new RelayRoom(roomName, m_ActivePlayers, properties);
 
             Log("Joined room: " + roomName + " as actor " + localActorID + " with " + playerCount + " player(s).");
+            ForgetDrop();
+            m_JoinedAsName = m_JoiningRoomName;
 
             NotifyPlayerListChanged();
             NotifyRoomStatusChanged(RoomChangeType.Joined);
