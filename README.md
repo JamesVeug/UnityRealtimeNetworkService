@@ -54,7 +54,7 @@ This repository does not build by itself: it has no game. Build it through a mod
 ## Rules for changes
 
 - **No game here.** Not a type, not a name, not a path of any game. A game's own packets and services stay in its mod.
-- **The games ship different versions of UniTask**, and the three projects are compiled once per game: call only what every version has with the same signature (`UniTask.Yield()`, `UniTask.FromResult`, completion sources). Not `UniTask.Delay`: its parameters differ, and a call compiled for one game was missing in another (`MissingMethodException`, 2026-11-30).
+- **The games ship different versions of UniTask**, and the three projects are compiled once per game, each against its own. A call that one game's version lacks is a compile error in that game's mod, so build every mod after a change here. Keep to what all of them have (`UniTask.Yield()`, `UniTask.FromResult`, completion sources): when these projects were still compiled for one game only, `UniTask.Delay`, whose parameters differ between versions, failed at run time in the other (`MissingMethodException`, 2026-11-30).
 - The three projects are **C# 7.3**; `Framework/` is compiled by the plugins with a newer language version.
 - **No `Directory.Build.props` in this repository**: MSBuild must find the carrying mod's, which names the game.
 - A change here changes every mod that carries it. Build each (and run it in its game) before the submodule's commit is moved forward there.
