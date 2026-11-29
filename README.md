@@ -2,7 +2,7 @@
 
 The network code shared by James Veug's multiplayer mods for Unity games (BepInEx plugins): the transports, their contracts, and the framework for rooms, players and packets. It knows no game. Each mod carries this repository as a git submodule and compiles it against its own game.
 
-Used by: the Tales of the Shire mod (`TOTS_MULTIPLAYER`) and the Against the Storm mod (`ATS_Multiplayer`).
+Used by: the Tales of the Shire mod (`TOTS_MULTIPLAYER`) and the Against the Storm mod (`ATS_MULTIPLAYER`).
 
 ## What is here
 
