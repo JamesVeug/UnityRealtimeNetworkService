@@ -150,8 +150,10 @@ namespace RealtimeService.Scripts.HostRelay
                     return false;
                 }
 
-                // Unscaled: a paused game (time scale 0) must not stall a join
-                await UniTask.Delay(100, true);
+                // A frame at a time, whatever the time scale: a paused game must not stall a join. Not UniTask.Delay:
+                // its parameters differ between the UniTask versions of the games this layer runs in (Against the
+                // Storm's has no cancelImmediately), and a call compiled against one is missing in the other
+                await UniTask.Yield();
             }
 
             return true;
