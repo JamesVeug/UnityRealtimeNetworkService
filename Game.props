@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    What every project here needs from the game it is built for. The mod that carries this repository as a submodule
+    sets two properties in its own Directory.Build.props (MSBuild finds that file from here because this repository has
+    none of its own, and must not get one):
+
+      GameManaged          the game's Managed folder (...\<Game>_Data\Managed): UniTask.dll is taken from it
+      UnityModulesVersion  the UnityEngine.Modules package of the game's Unity version (2021.3.45, 2022.3.38...)
+
+    Each mod so compiles this code against its own game. Nothing here is redistributed from a game.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2017_4_OR_NEWER</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="UnityEngine.Modules" Version="$(UnityModulesVersion)" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="$(GameManaged)\UniTask.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckGameProperties" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences">
+    <Error Condition="'$(GameManaged)' == '' Or !Exists('$(GameManaged)\UniTask.dll')"
+           Text="GameManaged ('$(GameManaged)') must be the game's Managed folder, holding UniTask.dll: set it in the Directory.Build.props of the repository that carries UnityRealtimeNetworkService (README.md, Using it from a mod)." />
+    <Error Condition="'$(UnityModulesVersion)' == ''"
+           Text="UnityModulesVersion is not set: the UnityEngine.Modules package version of the game's Unity (README.md, Using it from a mod)." />
+  </Target>
+</Project>

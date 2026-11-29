@@ -1,0 +1,65 @@
+# UnityRealtimeNetworkService
+
+The network code shared by James Veug's multiplayer mods for Unity games (BepInEx plugins): the transports, their contracts, and the framework for rooms, players and packets. It knows no game. Each mod carries this repository as a git submodule and compiles it against its own game.
+
+Used by: the Tales of the Shire mod (`TOTS_MULTIPLAYER`) and the Against the Storm mod (`ATS_Multiplayer`).
+
+## What is here
+
+| Folder | What | Built as |
+|---|---|---|
+| `RealtimeService/` | The transport-agnostic contracts: `IRealtimeLayer`, `IPlayer`, `IRoom`, the listener interfaces, `Packet`, `PacketCodes`, `Authority`, `Result`, an in-memory `MockRealtimeService`. `Online/Attributes_Fascade/` stubs Unity-editor attributes so ported code compiles. | `RealtimeService.dll` (C# 7.3) |
+| `HostRelayLayer/` | `HostRelayService`: the abstract `IRealtimeLayer` of transports with no server of their own. The host hands out actor IDs, keeps the player list and forwards packets between clients; a transport supplies only its connections and how a room is found. | `HostRelayLayer.dll` (C# 7.3) |
+| `DirectServiceLayer/` | `DirectService`: the relay over UDP with LiteNetLib 1.3.1 (MIT, NuGet). No service: the host listens on a port, a room is named and joined by the host's address. | `DirectServiceLayer.dll` + `LiteNetLib.dll` (C# 7.3) |
+| `Framework/` | The framework on top of a layer: `RealtimeManager`, `RealtimeConnectionController` (connect, retry, recover), `PlayerManager`, `RoomManager`, `NetworkEventDispatcher`, `ANetworkService` (sequencing, the join's parked packets), `SnapshotTransfer` (a snapshot in checked pieces), `PacketDatabase`, and the generic network events. | Source, compiled into each mod's plugin |
+
+A transport tied to one game's libraries (a Steam layer on that game's Steam wrapper, Photon) lives in that mod's repository, on `HostRelayLayer` or `RealtimeService`.
+
+## Using it from a mod
+
+1. Add it as a submodule at the mod repository's root:
+
+   ```
+   git submodule add https://github.com/JamesVeug/UnityRealtimeNetworkService.git UnityRealtimeNetworkService
+   ```
+
+2. In the mod repository's root `Directory.Build.props`, say which game it is built for (`Game.props` reads these):
+
+   ```xml
+   <PropertyGroup>
+     <GameManaged>C:\...\MyGame_Data\Managed</GameManaged>   <!-- UniTask.dll is taken from here -->
+     <UnityModulesVersion>2021.3.45</UnityModulesVersion>     <!-- the UnityEngine.Modules package of the game's Unity -->
+   </PropertyGroup>
+   ```
+
+   The mod's `NuGet.Config` needs the BepInEx feed (`https://nuget.bepinex.dev/v3/index.json`), where `UnityEngine.Modules` comes from.
+
+3. In the plugin's project:
+
+   ```xml
+   <ItemGroup>
+     <ProjectReference Include="..\UnityRealtimeNetworkService\RealtimeService\RealtimeService.csproj" />
+     <ProjectReference Include="..\UnityRealtimeNetworkService\HostRelayLayer\HostRelayLayer.csproj" />
+     <ProjectReference Include="..\UnityRealtimeNetworkService\DirectServiceLayer\DirectServiceLayer.csproj" />
+   </ItemGroup>
+   <Import Project="..\UnityRealtimeNetworkService\Framework\Framework.props" />
+   ```
+
+   and ship `RealtimeService.dll`, `HostRelayLayer.dll`, `DirectServiceLayer.dll` and `LiteNetLib.dll` beside the plugin.
+
+4. Build the framework in code at the plugin's start, as both mods' `Plugin.CreateRealtimeManager` do. The order of `AddComponent` matters: a component finds the others in its `Awake`.
+
+This repository does not build by itself: it has no game. Build it through a mod's solution.
+
+## Rules for changes
+
+- **No game here.** Not a type, not a name, not a path of any game. A game's own packets and services stay in its mod.
+- **The games ship different versions of UniTask**, and the three projects are compiled once per game: call only what every version has with the same signature (`UniTask.Yield()`, `UniTask.FromResult`, completion sources). Not `UniTask.Delay`: its parameters differ, and a call compiled for one game was missing in another (`MissingMethodException`, 2026-11-30).
+- The three projects are **C# 7.3**; `Framework/` is compiled by the plugins with a newer language version.
+- **No `Directory.Build.props` in this repository**: MSBuild must find the carrying mod's, which names the game.
+- A change here changes every mod that carries it. Build each (and run it in its game) before the submodule's commit is moved forward there.
+- `PacketCodes` and `ANetworkService.ServiceTypes` still list the Tales of the Shire mod's own codes from 60 up; the Against the Storm mod's are values of the same enums from 150 and 100. Giving each mod its own is open work.
+
+## Where it came from
+
+The code began as a Unity package (`RealtimeService`, in `RealtimeUnityProject`), was ported into the Tales of the Shire mod and grew there. This repository was cut from that mod's history on 2026-11-30 (its commit `46d80c3`): the commits here are that repository's, reduced to these files; the framework's files lived in `TOTS_Multiplayer/Example/` until then.

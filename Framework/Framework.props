@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    The network framework as source: imported by a mod's plugin project, which compiles these files into its own
+    assembly (<Import Project="..\UnityRealtimeNetworkService\Framework\Framework.props" />).
+
+    Source, not a project of its own, for two reasons: the dispatcher finds a mod's network events by scanning the
+    plugin's assembly, these files' own events included; and the files use newer C# than the three library projects.
+  -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**\*.cs" Link="Framework\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
