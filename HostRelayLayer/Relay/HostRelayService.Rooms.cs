@@ -265,6 +265,8 @@ namespace RealtimeService.Scripts.HostRelay
             m_NextUniqueID = 1;
             m_UserIDToUniqueID.Clear();
             m_LastPublishedPing = -1000;
+            m_LastPublishedAt = -1000f;
+            m_NextPingTime = UnityEngine.Time.realtimeSinceStartup + PingFirstPublishDelaySeconds;
         }
     }
 }
