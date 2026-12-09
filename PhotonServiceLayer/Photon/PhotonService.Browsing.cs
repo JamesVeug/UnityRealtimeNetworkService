@@ -29,7 +29,9 @@ namespace RealtimeService.Scripts.PhotonService
         // StartBrowsing at once (a list closed and opened again) would take the old lobby for the new list and then lose it
         private bool m_LeavingLobby;
 
-        public bool IsBrowsing => m_LoadBalancingClient != null && m_LoadBalancingClient.InLobby;
+        // Not while the lobby is being left: the client still says it is in the lobby until Photon answers, and a list opened
+        // again in that moment would show as found and empty ("no rooms") instead of still being looked for
+        public bool IsBrowsing => m_LoadBalancingClient != null && m_LoadBalancingClient.InLobby && !m_LeavingLobby;
 
         public DateTime ListUpdatedUtc => m_ListUpdatedUtc;
 

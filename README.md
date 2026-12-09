@@ -16,7 +16,7 @@ Used by: the Tales of the Shire mod (`TOTS_MULTIPLAYER`) and the Against the Sto
 | `Photon/` | Photon Realtime for Unity, as `PhotonServiceLayer` uses it: the Realtime API's source (`LoadBalancingClient`...) on Photon's client library `PhotonLibs/Photon3Unity3D.dll` (4.1.8.14). Only what a plugin needs: the SDK's editor scripts, demos, WebGL sockets and other platforms' libraries are left out. | `Photon.dll` + `Photon3Unity3D.dll` (C# 7.3) |
 | `Framework/` | The framework on top of a layer: `RealtimeManager`, `RealtimeConnectionController` (connect, retry, recover), `PlayerManager`, `RoomManager`, `NetworkEventDispatcher`, `ANetworkService` (sequencing, the join's parked packets), `SnapshotTransfer` (a snapshot in checked pieces), `PacketDatabase`, and the generic network events. | Source, compiled into each mod's plugin |
 
-A transport on a library a game ships is built here against that game's copy and never ships it (`SteamworksNetLayer`). One on a library no game ships brings it (`Photon/`). Still kept in a mod's repository: the Tales of the Shire mod's Steam layer (on Facepunch.Steamworks, which that game ships). That mod also still has its own copy of the Photon layer, from which `Photon/` and `PhotonServiceLayer/` were ported on 2026-12-09 (its `8d3e00a`).
+A transport on a library a game ships is built here against that game's copy and never ships it (`SteamworksNetLayer`). One on a library no game ships brings it (`Photon/`). Still kept in a mod's repository: the Tales of the Shire mod's Steam layer (on Facepunch.Steamworks, which that game ships). `Photon/` and `PhotonServiceLayer/` were ported from that mod's own copy on 2026-12-09 (its `8d3e00a`), and it has used these since the same day.
 
 ## Using it from a mod
 
