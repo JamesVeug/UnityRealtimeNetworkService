@@ -25,6 +25,10 @@ namespace RealtimeService.Scripts.PhotonService
         private DateTime m_ListUpdatedUtc = DateTime.MinValue;
         private HostedRoomListing m_HostedListing = new HostedRoomListing();
 
+        // The lobby is being left (StopBrowsing) and Photon has not answered yet: the client still says it is in the lobby, so a
+        // StartBrowsing at once (a list closed and opened again) would take the old lobby for the new list and then lose it
+        private bool m_LeavingLobby;
+
         public bool IsBrowsing => m_LoadBalancingClient != null && m_LoadBalancingClient.InLobby;
 
         public DateTime ListUpdatedUtc => m_ListUpdatedUtc;
@@ -60,6 +64,22 @@ namespace RealtimeService.Scripts.PhotonService
             if (m_LoadBalancingClient.InRoom)
             {
                 return Result.Failure(-1, "In a room: the room list is for players in none.");
+            }
+
+            if (m_LeavingLobby)
+            {
+                // A leave asked a moment ago: its answer first, then the lobby is joined again
+                bool left = await WaitForCallback(() => m_LeavingLobby && m_LoadBalancingClient != null && m_LoadBalancingClient.IsConnected);
+                m_LeavingLobby = false;
+                if (!left)
+                {
+                    return TimedOut("leave the lobby");
+                }
+
+                if (m_LoadBalancingClient == null || !m_LoadBalancingClient.IsConnectedAndReady)
+                {
+                    return Result.Failure(-1, "Not connected to the server.");
+                }
             }
 
             if (m_LoadBalancingClient.InLobby)
@@ -104,10 +124,11 @@ namespace RealtimeService.Scripts.PhotonService
 
         public void StopBrowsing()
         {
-            if (m_LoadBalancingClient != null && m_LoadBalancingClient.InLobby)
+            // Not twice: a second leave's answer would come after the next StartBrowsing's join and end the new list
+            if (m_LoadBalancingClient != null && m_LoadBalancingClient.InLobby && !m_LeavingLobby)
             {
                 Log("Leaving the lobby (room list closed).");
-                m_LoadBalancingClient.OpLeaveLobby();
+                m_LeavingLobby = m_LoadBalancingClient.OpLeaveLobby();
             }
 
             m_ListedRooms.Clear();
@@ -178,6 +199,7 @@ namespace RealtimeService.Scripts.PhotonService
         public void OnLeftLobby()
         {
             Log("Left the lobby.");
+            m_LeavingLobby = false;
             m_ListedRooms.Clear();
         }
 
