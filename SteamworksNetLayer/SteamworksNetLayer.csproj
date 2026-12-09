@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The Steam transport on Steamworks.NET (com.rlabrecque.steamworks.net): the host-relay protocol (HostRelayLayer)
+        over Steam's relay network, a room found as a Steam lobby. For a game that ships Steamworks.NET and starts Steam
+        itself: this layer never starts or stops Steam, and the mod tells it whether Steam runs (SteamService.SteamStarted).
+        C# 7.3. Built for the game of the mod that carries this repository (..\Game.props), against that game's own
+        Steamworks.NET: referenced, never redistributed.
+    -->
+    <Import Project="..\Game.props" />
+
+    <PropertyGroup>
+        <LangVersion>7.3</LangVersion>
+        <!-- The game's Steamworks.NET; a mod whose game keeps it elsewhere or under another name sets this itself -->
+        <SteamworksNetDll Condition="'$(SteamworksNetDll)' == ''">$(GameManaged)\com.rlabrecque.steamworks.net.dll</SteamworksNetDll>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="$(SteamworksNetDll)" Private="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\RealtimeService\RealtimeService.csproj" />
+        <ProjectReference Include="..\HostRelayLayer\HostRelayLayer.csproj" />
+    </ItemGroup>
+
+    <Target Name="CheckSteamworksNet" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="!Exists('$(SteamworksNetDll)')"
+               Text="SteamworksNetDll ('$(SteamworksNetDll)') is not there: this layer needs the game's Steamworks.NET. A game without it cannot use this layer (README.md)." />
+    </Target>
+
+</Project>
