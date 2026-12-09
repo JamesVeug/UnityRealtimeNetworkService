@@ -9,13 +9,20 @@ namespace RealtimeService.Scripts.HostRelay
     // packet goes. The transport tells it about that connection through the protected Client... methods.
     public abstract partial class HostRelayService : ILocalPing
     {
-        // The local ping is sent to the host only when it has moved by at least this much
+        // The local ping is sent to the host when it has moved by at least this much, and any change at least every
+        // PingRefreshSeconds (a local network's round trip of a millisecond or two never moves by the threshold)
         private const long PingPublishThresholdMs = 10;
         private const float PingIntervalSeconds = 1f;
+        private const float PingRefreshSeconds = 5f;
+
+        // The transport measures its first round trip a second or so after connecting: none is published before then,
+        // or the 0 it reads meanwhile would stand
+        private const float PingFirstPublishDelaySeconds = 2.5f;
 
         private RelayPeer m_HostPeer;
 
         private long m_LastPublishedPing = -1000;
+        private float m_LastPublishedAt = -1000f;
         private float m_NextPingTime;
 
         // The join that is waiting for the host's answer
@@ -345,7 +352,8 @@ namespace RealtimeService.Scripts.HostRelay
                 return;
             }
 
-            m_NextPingTime = UnityEngine.Time.realtimeSinceStartup + PingIntervalSeconds;
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            m_NextPingTime = now + PingIntervalSeconds;
 
             long ping;
             try
@@ -357,12 +365,14 @@ namespace RealtimeService.Scripts.HostRelay
                 return;
             }
 
-            if (ping < 0 || Math.Abs(ping - m_LastPublishedPing) < PingPublishThresholdMs)
+            long moved = Math.Abs(ping - m_LastPublishedPing);
+            if (ping < 0 || moved == 0 || (moved < PingPublishThresholdMs && now - m_LastPublishedAt < PingRefreshSeconds))
             {
                 return;
             }
 
             m_LastPublishedPing = ping;
+            m_LastPublishedAt = now;
             RelayPlayerProperties changed = new RelayPlayerProperties();
             changed.Ping = ping;
             SendFrame(m_HostPeer, BuildFrame(RelayMessageType.SetProperties, changed.WriteShared));
