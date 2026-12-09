@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Exit Games' Photon Realtime client for Unity, as the Photon layer (..\PhotonServiceLayer) uses it: the Realtime API's
+        source (PhotonRealtime\Code, LoadBalancingClient and the rest) compiled here, on Photon's client library
+        (PhotonLibs\Photon3Unity3D.dll, 4.1.8.14), which a mod ships beside its plugin. Only what a plugin needs is kept: the
+        SDK's editor scripts, demos, WebSocket (WebGL) and other platforms' libraries are left out. Built for the game of the
+        mod that carries this repository (..\Game.props).
+    -->
+    <Import Project="..\Game.props" />
+
+    <PropertyGroup>
+        <LangVersion>7.3</LangVersion>
+        <!-- Photon's own source: its warnings are not this repository's to fix -->
+        <NoWarn>$(NoWarn);CS0067;CS0168;CS0169;CS0219;CS0414;CS0618;CS0649;CS1998</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Copied to bin beside Photon.dll, where a mod's deploy step packages it from -->
+        <Reference Include="Photon3Unity3D">
+            <HintPath>PhotonLibs\Photon3Unity3D.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+</Project>

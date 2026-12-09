@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The Photon transport (PhotonService): IRealtimeLayer over Exit Games' Photon Cloud, through the Realtime API
+        (..\Photon). Photon's servers keep the room and relay every packet; a room is found by its name, public rooms are
+        listed and regions pinged. The mod gives the Photon app's id (RealtimeConfig.AppId). C# 7.3. Built for the game of
+        the mod that carries this repository (..\Game.props).
+    -->
+    <Import Project="..\Game.props" />
+
+    <PropertyGroup>
+        <LangVersion>7.3</LangVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\RealtimeService\RealtimeService.csproj" />
+        <ProjectReference Include="..\Photon\Photon.csproj" />
+        <Reference Include="Photon3Unity3D">
+            <HintPath>..\Photon\PhotonLibs\Photon3Unity3D.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+</Project>
